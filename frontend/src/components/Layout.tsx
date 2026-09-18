@@ -1,5 +1,6 @@
 import { Outlet } from "react-router-dom";
 import Sidebar from "./Sidebar";
+import NotificationBell from "./NotificationBell";
 import { useAuth } from "../context/AuthContext";
 
 export default function Layout() {
@@ -10,7 +11,8 @@ export default function Layout() {
       <Sidebar />
 
       <div className="flex flex-1 flex-col">
-        <header className="flex h-14 items-center justify-end gap-4 border-b border-gray-200 bg-white px-6">
+        <header className="flex h-14 items-center justify-end gap-3 border-b border-gray-200 bg-white px-6">
+          <NotificationBell />
           <span className="text-sm text-gray-600">
             {user?.full_name} <span className="text-gray-400">({user?.role})</span>
           </span>

@@ -6,6 +6,8 @@ import suppliersRoutes from "./modules/suppliers/suppliers.routes";
 import productsRoutes from "./modules/products/products.routes";
 import transactionsRoutes from "./modules/transactions/transactions.routes";
 import inventoryRoutes from "./modules/inventory/inventory.routes";
+import notificationsRoutes from "./modules/notifications/notifications.routes";
+import analyticsRoutes from "./modules/analytics/analytics.routes";
 import { errorHandler } from "./middleware/errorHandler";
 
 const app = express();
@@ -21,6 +23,8 @@ app.use("/suppliers", suppliersRoutes);
 app.use("/products", productsRoutes);
 app.use("/transactions", transactionsRoutes);
 app.use("/inventory", inventoryRoutes);
+app.use("/notifications", notificationsRoutes);
+app.use("/analytics", analyticsRoutes);
 
 app.use(errorHandler);
 

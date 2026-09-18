@@ -2,6 +2,7 @@ import { Prisma, TransactionType } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { parseDateBoundary } from "../../lib/dates";
 import { AppError } from "../../middleware/errorHandler";
+import { checkAndNotifyDeficit } from "../notifications/notifications.service";
 import {
   CreateIncomingInput,
   CreateOutgoingInput,
@@ -124,6 +125,13 @@ async function createStockTransaction(params: CreateParams) {
 
     if (params.type === TransactionType.INCOMING && params.supplier_id) {
       await recalculateSupplierRating(tx, params.supplier_id);
+    }
+
+    // Сповіщення про дефіцит — у тій самій транзакції, лише після зменшення залишку
+    if (params.type !== TransactionType.INCOMING) {
+      for (const item of params.items) {
+        await checkAndNotifyDeficit(tx, item.product_id);
+      }
     }
 
     const created = await tx.transaction.findUniqueOrThrow({

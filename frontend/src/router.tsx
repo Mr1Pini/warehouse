@@ -27,7 +27,14 @@ export const router = createBrowserRouter([
           { path: "/transactions", element: <Transactions /> },
           { path: "/transactions/:id", element: <TransactionDetail /> },
           { path: "/inventory", element: <Inventory /> },
-          { path: "/analytics", element: <Analytics /> },
+          {
+            path: "/analytics",
+            element: (
+              <RoleGuard allowed={["ADMIN", "MANAGER"]}>
+                <Analytics />
+              </RoleGuard>
+            ),
+          },
           { path: "/notifications", element: <Notifications /> },
           {
             path: "/users",

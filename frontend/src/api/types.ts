@@ -19,6 +19,87 @@ export interface Supplier {
 
 export type TransactionType = "INCOMING" | "OUTGOING" | "WRITE_OFF" | "ADJUSTMENT";
 
+export interface Notification {
+  id: string;
+  product_id: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+  product: { id: string; sku: string; name: string; quantity: number; min_threshold: number };
+}
+
+export interface NotificationListResponse {
+  items: Notification[];
+  total: number;
+  unread_count: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface TopProduct {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+  units_sold: number;
+  revenue: number;
+}
+
+export interface StaleProduct {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+  quantity: number;
+  stock_value: number;
+  last_sale_at: string | null;
+  days_without_sale: number | null;
+}
+
+export interface SalesTrendPoint {
+  period: string;
+  revenue: number;
+  units: number;
+  orders: number;
+}
+
+export interface SalesTrend {
+  group_by: string;
+  from: string;
+  to: string;
+  total_revenue: number;
+  total_units: number;
+  points: SalesTrendPoint[];
+}
+
+export interface MarginProduct {
+  id: string;
+  sku: string;
+  name: string;
+  category: string;
+  purchase_price: number;
+  selling_price: number;
+  margin: number;
+  margin_percent: number;
+  quantity: number;
+}
+
+export interface MarginCategory {
+  category: string;
+  products: number;
+  avg_margin: number;
+  avg_margin_percent: number;
+}
+
+export interface SupplierRating {
+  id: string;
+  name: string;
+  contact_info: string | null;
+  rating: number | null;
+  deliveries: number;
+}
+
 export interface InventoryCheck {
   id: string;
   product_id: string;

@@ -2,6 +2,7 @@ import { Prisma, TransactionType } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { parseDateBoundary } from "../../lib/dates";
 import { AppError } from "../../middleware/errorHandler";
+import { checkAndNotifyDeficit } from "../notifications/notifications.service";
 import { CreateCheckInput } from "./inventory.schema";
 
 const PAGE_SIZE = 20;
@@ -73,6 +74,11 @@ export async function createCheck(userId: string, input: CreateCheckInput) {
           409,
           "Залишок товару змінився під час інвентаризації — повторіть перевірку",
         );
+      }
+
+      // Сповіщення лише коли переоблік зменшив залишок (розділ 6.6)
+      if (difference < 0) {
+        await checkAndNotifyDeficit(tx, product.id);
       }
     }
 
