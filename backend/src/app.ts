@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import authRoutes from "./modules/auth/auth.routes";
 import usersRoutes from "./modules/users/users.routes";
+import suppliersRoutes from "./modules/suppliers/suppliers.routes";
+import productsRoutes from "./modules/products/products.routes";
 import { errorHandler } from "./middleware/errorHandler";
 
 const app = express();
@@ -13,6 +15,8 @@ app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
 
 app.use("/auth", authRoutes);
 app.use("/users", usersRoutes);
+app.use("/suppliers", suppliersRoutes);
+app.use("/products", productsRoutes);
 
 app.use(errorHandler);
 

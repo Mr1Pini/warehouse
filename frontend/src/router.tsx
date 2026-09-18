@@ -1,5 +1,6 @@
 import { createBrowserRouter } from "react-router-dom";
 import ProtectedRoute from "./components/ProtectedRoute";
+import RoleGuard from "./components/RoleGuard";
 import Layout from "./components/Layout";
 import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
@@ -9,6 +10,7 @@ import Transactions from "./pages/Transactions";
 import Inventory from "./pages/Inventory";
 import Analytics from "./pages/Analytics";
 import Notifications from "./pages/Notifications";
+import Users from "./pages/Users";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
@@ -25,6 +27,14 @@ export const router = createBrowserRouter([
           { path: "/inventory", element: <Inventory /> },
           { path: "/analytics", element: <Analytics /> },
           { path: "/notifications", element: <Notifications /> },
+          {
+            path: "/users",
+            element: (
+              <RoleGuard allowed={["ADMIN"]}>
+                <Users />
+              </RoleGuard>
+            ),
+          },
         ],
       },
     ],

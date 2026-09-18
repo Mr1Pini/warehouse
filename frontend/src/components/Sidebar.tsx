@@ -1,16 +1,23 @@
 import { NavLink } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import type { Role } from "../context/AuthContext";
 
-const menuItems = [
+const menuItems: { to: string; label: string; allowed?: Role[] }[] = [
   { to: "/", label: "Дашборд" },
   { to: "/products", label: "Товари" },
   { to: "/suppliers", label: "Постачальники" },
   { to: "/transactions", label: "Операції" },
   { to: "/inventory", label: "Інвентаризація" },
-  { to: "/analytics", label: "Аналітика" },
+  { to: "/analytics", label: "Аналітика", allowed: ["ADMIN", "MANAGER"] },
   { to: "/notifications", label: "Сповіщення" },
+  { to: "/users", label: "Користувачі", allowed: ["ADMIN"] },
 ];
 
 export default function Sidebar() {
+  const { user } = useAuth();
+
+  const visibleItems = menuItems.filter((item) => !item.allowed || (user && item.allowed.includes(user.role)));
+
   return (
     <aside className="flex h-screen w-60 shrink-0 flex-col border-r border-gray-200 bg-white">
       <div className="px-4 py-5">
@@ -18,7 +25,7 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex-1 space-y-1 px-2">
-        {menuItems.map((item) => (
+        {visibleItems.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
