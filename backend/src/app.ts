@@ -5,6 +5,7 @@ import usersRoutes from "./modules/users/users.routes";
 import suppliersRoutes from "./modules/suppliers/suppliers.routes";
 import productsRoutes from "./modules/products/products.routes";
 import transactionsRoutes from "./modules/transactions/transactions.routes";
+import inventoryRoutes from "./modules/inventory/inventory.routes";
 import { errorHandler } from "./middleware/errorHandler";
 
 const app = express();
@@ -19,6 +20,7 @@ app.use("/users", usersRoutes);
 app.use("/suppliers", suppliersRoutes);
 app.use("/products", productsRoutes);
 app.use("/transactions", transactionsRoutes);
+app.use("/inventory", inventoryRoutes);
 
 app.use(errorHandler);
 

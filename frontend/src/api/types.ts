@@ -19,6 +19,35 @@ export interface Supplier {
 
 export type TransactionType = "INCOMING" | "OUTGOING" | "WRITE_OFF" | "ADJUSTMENT";
 
+export interface InventoryCheck {
+  id: string;
+  product_id: string;
+  user_id: string;
+  expected_qty: number;
+  actual_qty: number;
+  difference: number;
+  transaction_id: string | null;
+  created_at: string;
+  product: { id: string; sku: string; name: string; category: string };
+  user: { id: string; full_name: string };
+  transaction: { id: string; type: TransactionType; created_at: string } | null;
+}
+
+export interface InventoryCheckListResponse {
+  items: InventoryCheck[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface ExpectedQuantity {
+  product_id: string;
+  sku: string;
+  name: string;
+  expected_qty: number;
+}
+
 export interface TransactionItem {
   id: string;
   transaction_id: string;

@@ -1,5 +1,6 @@
 import { Prisma, TransactionType } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
+import { parseDateBoundary } from "../../lib/dates";
 import { AppError } from "../../middleware/errorHandler";
 import {
   CreateIncomingInput,
@@ -186,14 +187,6 @@ export interface TransactionQuery {
   to?: string;
   type?: string;
   page?: string;
-}
-
-function parseDateBoundary(value: string, endOfDay: boolean): Date {
-  const date = new Date(endOfDay && value.length === 10 ? `${value}T23:59:59.999Z` : value);
-  if (Number.isNaN(date.getTime())) {
-    throw new AppError(400, "Некоректний формат дати");
-  }
-  return date;
 }
 
 export async function listTransactions(query: TransactionQuery) {
