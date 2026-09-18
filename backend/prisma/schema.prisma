@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  STOREKEEPER
+}
+
+enum TransactionType {
+  INCOMING
+  OUTGOING
+  WRITE_OFF
+  ADJUSTMENT
+}
+
+model User {
+  id            String   @id @default(uuid())
+  full_name     String
+  email         String   @unique
+  password_hash String
+  role          Role
+  is_active     Boolean  @default(true)
+  created_at    DateTime @default(now())
+
+  transactions      Transaction[]
+  inventory_checks  InventoryCheck[]
+}
+
+model Supplier {
+  id           String   @id @default(uuid())
+  name         String
+  contact_info String?
+  rating       Float?   // % виконання поставок; кешується, перераховується після кожного INCOMING
+  created_at   DateTime @default(now())
+
+  products     Product[]
+  transactions Transaction[]
+}
+
+model Product {
+  id             String   @id @default(uuid())
+  sku            String   @unique
+  name           String
+  category       String
+  purchase_price Decimal  @db.Decimal(10, 2)
+  selling_price  Decimal  @db.Decimal(10, 2)
+  quantity       Int      @default(0)
+  min_threshold  Int      @default(0)
+  supplier_id    String?  // "основний" постачальник для довідки, не обмеження
+  is_active      Boolean  @default(true)
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  supplier          Supplier?          @relation(fields: [supplier_id], references: [id])
+  transaction_items TransactionItem[]
+  inventory_checks  InventoryCheck[]
+  notifications     Notification[]
+}
+
+model Transaction {
+  id          String           @id @default(uuid())
+  user_id     String
+  type        TransactionType
+  client_name String?          // тільки для OUTGOING
+  supplier_id String?          // тільки для INCOMING
+  reason      String?          // тільки для WRITE_OFF / ADJUSTMENT
+  created_at  DateTime         @default(now())
+
+  user            User             @relation(fields: [user_id], references: [id])
+  supplier        Supplier?        @relation(fields: [supplier_id], references: [id])
+  items           TransactionItem[]
+  inventory_check InventoryCheck?
+}
+
+model TransactionItem {
+  id               String  @id @default(uuid())
+  transaction_id   String
+  product_id       String
+  ordered_quantity Int?    // тільки для INCOMING — для розрахунку недопоставки
+  quantity         Int     // фактична кількість — застосовується до Product.quantity
+  price            Decimal @db.Decimal(10, 2)  // знімок ціни на момент операції
+
+  transaction Transaction @relation(fields: [transaction_id], references: [id])
+  product     Product     @relation(fields: [product_id], references: [id])
+}
+
+model InventoryCheck {
+  id             String   @id @default(uuid())
+  product_id     String
+  user_id        String
+  expected_qty   Int
+  actual_qty     Int
+  difference     Int
+  transaction_id String?  @unique  // заповнюється лише якщо difference != 0 (створюється ADJUSTMENT)
+  created_at     DateTime @default(now())
+
+  product     Product      @relation(fields: [product_id], references: [id])
+  user        User         @relation(fields: [user_id], references: [id])
+  transaction Transaction? @relation(fields: [transaction_id], references: [id])
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  product_id String
+  message    String
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  product Product @relation(fields: [product_id], references: [id])
+}
