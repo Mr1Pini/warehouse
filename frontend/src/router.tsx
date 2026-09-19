@@ -7,6 +7,7 @@ import Dashboard from "./pages/Dashboard";
 import Products from "./pages/Products";
 import Suppliers from "./pages/Suppliers";
 import Transactions from "./pages/Transactions";
+import TransactionTypeList from "./pages/TransactionTypeList";
 import TransactionDetail from "./pages/TransactionDetail";
 import Inventory from "./pages/Inventory";
 import Analytics from "./pages/Analytics";
@@ -26,6 +27,9 @@ export const router = createBrowserRouter([
           { path: "/products", element: <Products /> },
           { path: "/suppliers", element: <Suppliers /> },
           { path: "/transactions", element: <Transactions /> },
+          { path: "/transactions/incoming", element: <TransactionTypeList type="INCOMING" /> },
+          { path: "/transactions/outgoing", element: <TransactionTypeList type="OUTGOING" /> },
+          { path: "/transactions/write-off", element: <TransactionTypeList type="WRITE_OFF" /> },
           { path: "/transactions/:id", element: <TransactionDetail /> },
           { path: "/inventory", element: <Inventory /> },
           {

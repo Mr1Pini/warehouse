@@ -18,6 +18,8 @@ export interface TransactionFilters {
   from?: string;
   to?: string;
   type?: string;
+  search?: string;
+  product_id?: string;
   page?: number;
 }
 

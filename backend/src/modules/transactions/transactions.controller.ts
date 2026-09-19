@@ -35,6 +35,8 @@ export async function listTransactionsHandler(req: Request, res: Response, next:
       from: asString(req.query.from),
       to: asString(req.query.to),
       type: asString(req.query.type),
+      search: asString(req.query.search),
+      product_id: asString(req.query.product_id),
       page: asString(req.query.page),
     });
     res.status(200).json(result);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import TransactionForm from "../components/TransactionForm";
 import TransactionTypeBadge, { transactionTypeLabels } from "../components/TransactionTypeBadge";
@@ -9,6 +10,73 @@ import { fetchSuppliers } from "../api/suppliers";
 import type { Product, Supplier, Transaction } from "../api/types";
 
 type FormType = "INCOMING" | "OUTGOING" | "WRITE_OFF";
+
+function IncomingIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="7 10 12 15 17 10" />
+      <line x1="12" y1="15" x2="12" y2="3" />
+    </svg>
+  );
+}
+
+function OutgoingIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+  );
+}
+
+function WriteOffIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <polyline points="3 6 5 6 21 6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+      <line x1="10" y1="11" x2="10" y2="17" />
+      <line x1="14" y1="11" x2="14" y2="17" />
+    </svg>
+  );
+}
+
+const typeNavCards: {
+  to: string;
+  title: string;
+  description: string;
+  icon: ReactNode;
+  tone: "ok" | "accent" | "danger";
+}[] = [
+  {
+    to: "/transactions/incoming",
+    title: "Прихід",
+    description: "Надходження товару від постачальників",
+    icon: <IncomingIcon />,
+    tone: "ok",
+  },
+  {
+    to: "/transactions/outgoing",
+    title: "Продаж",
+    description: "Реалізація товару клієнтам",
+    icon: <OutgoingIcon />,
+    tone: "accent",
+  },
+  {
+    to: "/transactions/write-off",
+    title: "Списання",
+    description: "Брак, пошкодження, строк придатності",
+    icon: <WriteOffIcon />,
+    tone: "danger",
+  },
+];
+
+const navCardTone: Record<string, string> = {
+  ok: "bg-green-50 text-status-ok",
+  accent: "bg-indigo-50 text-accent",
+  danger: "bg-red-50 text-status-danger",
+};
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString("uk-UA", {
@@ -110,6 +178,27 @@ export default function Transactions() {
             Списання
           </button>
         </div>
+      </div>
+
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+        {typeNavCards.map((card) => (
+          <Link
+            key={card.to}
+            to={card.to}
+            className="flex items-center gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
+          >
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${navCardTone[card.tone]}`}>
+              {card.icon}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-gray-900">{card.title}</p>
+              <p className="truncate text-xs text-gray-500">{card.description}</p>
+            </div>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gray-300">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </Link>
+        ))}
       </div>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">

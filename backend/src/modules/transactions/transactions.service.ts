@@ -200,6 +200,8 @@ export interface TransactionQuery {
   from?: string;
   to?: string;
   type?: string;
+  search?: string;
+  product_id?: string;
   page?: string;
 }
 
@@ -218,6 +220,19 @@ export async function listTransactions(query: TransactionQuery) {
       ...(query.from ? { gte: parseDateBoundary(query.from, false) } : {}),
       ...(query.to ? { lte: parseDateBoundary(query.to, true) } : {}),
     };
+  }
+
+  // Пошук за контрагентом: постачальник (INCOMING), клієнт (OUTGOING) або причина (WRITE_OFF/ADJUSTMENT)
+  if (query.search) {
+    where.OR = [
+      { supplier: { name: { contains: query.search, mode: "insensitive" } } },
+      { client_name: { contains: query.search, mode: "insensitive" } },
+      { reason: { contains: query.search, mode: "insensitive" } },
+    ];
+  }
+
+  if (query.product_id) {
+    where.items = { some: { product_id: query.product_id } };
   }
 
   const page = Math.max(1, Number(query.page) || 1);
