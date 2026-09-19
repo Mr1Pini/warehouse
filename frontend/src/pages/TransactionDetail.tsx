@@ -103,6 +103,20 @@ export default function TransactionDetail() {
         {transaction.supplier && <DetailRow label="Постачальник" value={transaction.supplier.name} />}
         {transaction.client_name && <DetailRow label="Клієнт" value={transaction.client_name} />}
         {transaction.reason && <DetailRow label="Причина" value={transaction.reason} />}
+        {transaction.inventory_check && (
+          <>
+            <DetailRow label="Очікувалось" value={String(transaction.inventory_check.expected_qty)} />
+            <DetailRow label="Фактично" value={String(transaction.inventory_check.actual_qty)} />
+            <DetailRow
+              label="Різниця"
+              value={
+                transaction.inventory_check.difference > 0
+                  ? `+${transaction.inventory_check.difference}`
+                  : String(transaction.inventory_check.difference)
+              }
+            />
+          </>
+        )}
         <DetailRow label="Номер" value={transaction.id} />
       </dl>
 

@@ -38,6 +38,19 @@ export async function salesTrendHandler(req: Request, res: Response, next: NextF
   }
 }
 
+export async function expensesTrendHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await analyticsService.getExpensesTrend({
+      from: asString(req.query.from),
+      to: asString(req.query.to),
+      groupBy: asString(req.query.groupBy),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function marginHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const result = await analyticsService.getMargin();

@@ -62,6 +62,46 @@ export async function exportDeficitHandler(req: Request, res: Response, next: Ne
   }
 }
 
+export async function exportActiveProductsHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const format = resolveFormat(req.query.format);
+
+    if (format === "pdf") {
+      const file = await reportsService.activeProductsPdf();
+      return send(res, file, PDF_TYPE, `products-${today()}.pdf`);
+    }
+
+    const file = await reportsService.activeProductsExcel();
+    return send(res, file, EXCEL_TYPE, `products-${today()}.xlsx`);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function exportPersonnelHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = req.query.user_id;
+    if (typeof userId !== "string" || !userId) {
+      throw new AppError(400, "Вкажіть user_id");
+    }
+
+    const format = (req.query.format as string) ?? "excel";
+    if (format !== "excel") {
+      throw new AppError(400, "Звіт по персоналу доступний лише у форматі excel");
+    }
+
+    const asString = (value: unknown) => (typeof value === "string" ? value : undefined);
+    const file = await reportsService.personnelExcel(userId, {
+      from: asString(req.query.from),
+      to: asString(req.query.to),
+    });
+
+    return send(res, file, EXCEL_TYPE, `personnel-${userId.slice(0, 8)}-${today()}.xlsx`);
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function exportTurnoverHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const format = (req.query.format as string) ?? "excel";

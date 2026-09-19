@@ -31,6 +31,13 @@ export async function fetchSalesTrend(
   return data;
 }
 
+export async function fetchExpensesTrend(
+  params: { from?: string; to?: string; groupBy?: "day" | "week" } = {},
+): Promise<SalesTrend> {
+  const { data } = await apiClient.get<SalesTrend>("/analytics/expenses-trend", { params });
+  return data;
+}
+
 export async function fetchMargin(): Promise<{ products: MarginProduct[]; categories: MarginCategory[] }> {
   const { data } = await apiClient.get<{ products: MarginProduct[]; categories: MarginCategory[] }>(
     "/analytics/margin",

@@ -59,9 +59,18 @@ function barPath(x: number, y: number, width: number, height: number): string {
 interface Props {
   points: SalesTrendPoint[];
   groupBy: string;
+  color?: string;
+  valueLabel?: string;
+  ariaLabel?: string;
 }
 
-export default function SalesTrendChart({ points, groupBy }: Props) {
+export default function SalesTrendChart({
+  points,
+  groupBy,
+  color = "#4F46E5",
+  valueLabel = "Виручка",
+  ariaLabel = "Динаміка продажів",
+}: Props) {
   const [hovered, setHovered] = useState<number | null>(null);
 
   if (points.length === 0) {
@@ -84,7 +93,7 @@ export default function SalesTrendChart({ points, groupBy }: Props) {
 
   return (
     <div className="relative">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="w-full" role="img" aria-label="Динаміка продажів">
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="w-full" role="img" aria-label={ariaLabel}>
         {ticks.map((tick) => (
           <g key={tick}>
             <line
@@ -114,7 +123,7 @@ export default function SalesTrendChart({ points, groupBy }: Props) {
             <path
               key={point.period}
               d={barPath(xOf(index), y, barWidth, MARGIN.top + PLOT_HEIGHT - y)}
-              fill="#4F46E5"
+              fill={color}
               opacity={hovered === null || hovered === index ? 1 : 0.55}
             />
           );
@@ -171,7 +180,9 @@ export default function SalesTrendChart({ points, groupBy }: Props) {
           }}
         >
           <div className="mb-1 font-medium text-gray-900">{formatPeriod(active.period, groupBy)}</div>
-          <div className="tabular-nums text-gray-600">Виручка: {formatFull(active.revenue)}</div>
+          <div className="tabular-nums text-gray-600">
+            {valueLabel}: {formatFull(active.revenue)}
+          </div>
           <div className="tabular-nums text-gray-600">Одиниць: {active.units}</div>
           <div className="tabular-nums text-gray-600">Накладних: {active.orders}</div>
         </div>

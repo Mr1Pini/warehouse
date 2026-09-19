@@ -1,7 +1,12 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate";
 import { requireRole } from "../../middleware/requireRole";
-import { exportDeficitHandler, exportTurnoverHandler } from "./reports.controller";
+import {
+  exportActiveProductsHandler,
+  exportDeficitHandler,
+  exportPersonnelHandler,
+  exportTurnoverHandler,
+} from "./reports.controller";
 
 const router = Router();
 
@@ -10,6 +15,10 @@ const router = Router();
 router.use(authenticate, requireRole(["ADMIN", "MANAGER"]));
 
 router.get("/deficit/export", exportDeficitHandler);
+router.get("/products/export", exportActiveProductsHandler);
 router.get("/turnover/export", exportTurnoverHandler);
+// Звіт про персонал звужений до ADMIN: він читає список користувачів,
+// а керування/перегляд користувачів — ADMIN-only (розділ 5).
+router.get("/personnel/export", requireRole(["ADMIN"]), exportPersonnelHandler);
 
 export default router;

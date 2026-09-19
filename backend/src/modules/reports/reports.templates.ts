@@ -105,6 +105,7 @@ interface InvoiceData {
   supplier: { name: string } | null;
   items: InvoiceItem[];
   total_amount: number;
+  inventory_check?: { expected_qty: number; actual_qty: number; difference: number } | null;
 }
 
 export function invoiceHtml(transaction: InvoiceData): string {
@@ -149,7 +150,13 @@ export function invoiceHtml(transaction: InvoiceData): string {
   <div><dt>Тип операції</dt><dd>${escapeHtml(typeLabels[transaction.type])}</dd></div>
   <div><dt>${escapeHtml(counterparty.label)}</dt><dd>${escapeHtml(counterparty.value)}</dd></div>
   <div><dt>Оформив</dt><dd>${escapeHtml(transaction.user.full_name)}</dd></div>
-  <div><dt>Позицій</dt><dd>${transaction.items.length}</dd></div>
+  ${
+    transaction.inventory_check
+      ? `<div><dt>Очікувалось</dt><dd>${transaction.inventory_check.expected_qty}</dd></div>
+  <div><dt>Фактично</dt><dd>${transaction.inventory_check.actual_qty}</dd></div>
+  <div><dt>Різниця</dt><dd class="${transaction.inventory_check.difference < 0 ? "danger" : "warning"}">${transaction.inventory_check.difference > 0 ? "+" : ""}${transaction.inventory_check.difference}</dd></div>`
+      : `<div><dt>Позицій</dt><dd>${transaction.items.length}</dd></div>`
+  }
 </dl>
 
 <table>
@@ -237,4 +244,71 @@ export function deficitHtml(rows: DeficitRow[]): string {
 <p class="footnote">Звіт формується безпосередньо з поточних залишків товарів, а не з історії сповіщень.</p>`;
 
   return layout("Дефіцитні товари", body);
+}
+
+export interface ActiveProductRow {
+  sku: string;
+  name: string;
+  category: string;
+  quantity: number;
+  min_threshold: number;
+  purchase_price: number;
+  selling_price: number;
+  supplier_name: string | null;
+  status: "ok" | "deficit";
+}
+
+export function activeProductsHtml(rows: ActiveProductRow[]): string {
+  const body = `
+<div class="doc-header">
+  <div>
+    <h1 class="doc-title">Активні товари</h1>
+    <p class="doc-subtitle">Повний перелік активних позицій каталогу · станом на ${escapeHtml(formatDateTime(new Date()))}</p>
+  </div>
+  <div style="text-align:right">
+    <div class="brand">Warehouse Management System</div>
+    <div style="margin-top:6px"><span class="badge">Позицій: ${rows.length}</span></div>
+  </div>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>SKU</th>
+      <th>Товар</th>
+      <th>Категорія</th>
+      <th>Постачальник</th>
+      <th class="num">Залишок</th>
+      <th class="num">Поріг</th>
+      <th class="num">Закупівля</th>
+      <th class="num">Продаж</th>
+      <th>Стан</th>
+    </tr>
+  </thead>
+  <tbody>
+    ${
+      rows.length === 0
+        ? '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px">Активних товарів немає</td></tr>'
+        : rows
+            .map(
+              (row) => `<tr>
+        <td><span class="sku">${escapeHtml(row.sku)}</span></td>
+        <td>${escapeHtml(row.name)}</td>
+        <td class="muted">${escapeHtml(row.category)}</td>
+        <td class="muted">${escapeHtml(row.supplier_name ?? "—")}</td>
+        <td class="num${row.status === "deficit" ? " danger" : ""}">${row.quantity}</td>
+        <td class="num">${row.min_threshold}</td>
+        <td class="num">${money(row.purchase_price)}</td>
+        <td class="num">${money(row.selling_price)}</td>
+        <td class="${row.status === "deficit" ? "danger" : ""}">${row.status === "deficit" ? "Дефіцит" : "У нормі"}</td>
+      </tr>`,
+            )
+            .join("")
+    }
+  </tbody>
+</table>
+
+<p class="footnote">Звіт містить усі активні (не деактивовані) товари каталогу.</p>`;
+
+  return layout("Активні товари", body);
 }

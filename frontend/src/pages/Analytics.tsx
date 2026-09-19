@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import SalesTrendChart from "../components/SalesTrendChart";
 import { extractErrorMessage } from "../api/errors";
 import {
+  fetchExpensesTrend,
   fetchMargin,
   fetchSalesTrend,
   fetchStaleProducts,
@@ -34,6 +35,7 @@ function Panel({ title, subtitle, children }: { title: string; subtitle?: string
 
 export default function Analytics() {
   const [trend, setTrend] = useState<SalesTrend | null>(null);
+  const [expensesTrend, setExpensesTrend] = useState<SalesTrend | null>(null);
   const [groupBy, setGroupBy] = useState<"day" | "week">("day");
   const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
   const [stale, setStale] = useState<{ days: number; items: StaleProduct[] } | null>(null);
@@ -47,13 +49,15 @@ export default function Analytics() {
     setIsLoading(true);
     Promise.all([
       fetchSalesTrend({ groupBy }),
+      fetchExpensesTrend({ groupBy }),
       fetchTopProducts({ limit: 10 }),
       fetchStaleProducts(staleDays),
       fetchMargin(),
       fetchSuppliersRating(),
     ])
-      .then(([trendData, top, staleData, margin, suppliersData]) => {
+      .then(([trendData, expensesData, top, staleData, margin, suppliersData]) => {
         setTrend(trendData);
+        setExpensesTrend(expensesData);
         setTopProducts(top);
         setStale(staleData);
         setCategories(margin.categories);
@@ -95,6 +99,23 @@ export default function Analytics() {
             ))}
           </div>
           {trend && <SalesTrendChart points={trend.points} groupBy={trend.group_by} />}
+        </div>
+      </Panel>
+
+      <Panel
+        title="Динаміка витрат"
+        subtitle={`Закупівля за ${groupBy === "day" ? "днями" : "тижнями"} · разом ${money(expensesTrend?.total_revenue ?? 0)} за ${expensesTrend?.total_units ?? 0} од.`}
+      >
+        <div className="px-4 pb-4 pt-2">
+          {expensesTrend && (
+            <SalesTrendChart
+              points={expensesTrend.points}
+              groupBy={expensesTrend.group_by}
+              color="#D97706"
+              valueLabel="Витрати"
+              ariaLabel="Динаміка витрат"
+            />
+          )}
         </div>
       </Panel>
 

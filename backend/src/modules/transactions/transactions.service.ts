@@ -262,5 +262,24 @@ export async function getTransactionById(id: string) {
   if (!transaction) {
     throw new AppError(404, "Накладну не знайдено");
   }
-  return serialize(transaction);
+
+  const serialized = serialize(transaction);
+
+  // ADJUSTMENT не зберігає expected_qty на собі — воно живе на InventoryCheck,
+  // що лінкується назад через transaction_id. Підтягуємо для показу на накладній.
+  if (transaction.type === TransactionType.ADJUSTMENT) {
+    const check = await prisma.inventoryCheck.findUnique({ where: { transaction_id: id } });
+    if (check) {
+      return {
+        ...serialized,
+        inventory_check: {
+          expected_qty: check.expected_qty,
+          actual_qty: check.actual_qty,
+          difference: check.difference,
+        },
+      };
+    }
+  }
+
+  return { ...serialized, inventory_check: null };
 }

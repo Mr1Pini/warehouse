@@ -23,7 +23,7 @@ export async function listChecksHandler(req: Request, res: Response, next: NextF
   try {
     const asString = (value: unknown) => (typeof value === "string" ? value : undefined);
     const result = await inventoryService.listChecks({
-      product_id: asString(req.query.product_id),
+      search: asString(req.query.search),
       from: asString(req.query.from),
       to: asString(req.query.to),
       page: asString(req.query.page),

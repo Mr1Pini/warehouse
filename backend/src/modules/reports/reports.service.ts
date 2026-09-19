@@ -1,9 +1,13 @@
 import ExcelJS from "exceljs";
 import { prisma } from "../../lib/prisma";
+import { parseDateBoundary } from "../../lib/dates";
+import { AppError } from "../../middleware/errorHandler";
 import { getSalesTrend, getTopProducts } from "../analytics/analytics.service";
 import { getTransactionById } from "../transactions/transactions.service";
 import {
+  ActiveProductRow,
   DeficitRow,
+  activeProductsHtml,
   deficitHtml,
   formatDateTime,
   invoiceHtml,
@@ -85,6 +89,16 @@ export async function invoiceExcel(id: string): Promise<Buffer> {
   if (transaction.supplier) sheet.addRow(["Постачальник", transaction.supplier.name]);
   if (transaction.client_name) sheet.addRow(["Клієнт", transaction.client_name]);
   if (transaction.reason) sheet.addRow(["Причина", transaction.reason]);
+  if (transaction.inventory_check) {
+    sheet.addRow(["Очікувалось", transaction.inventory_check.expected_qty]);
+    sheet.addRow(["Фактично", transaction.inventory_check.actual_qty]);
+    sheet.addRow([
+      "Різниця",
+      transaction.inventory_check.difference > 0
+        ? `+${transaction.inventory_check.difference}`
+        : transaction.inventory_check.difference,
+    ]);
+  }
   sheet.addRow([]);
 
   const header = ["SKU", "Товар", "Категорія"];
@@ -216,6 +230,148 @@ export async function turnoverExcel(query: { from?: string; to?: string }): Prom
   daily.getColumn(2).numFmt = MONEY_FORMAT;
   daily.columns.forEach((column) => {
     column.width = 16;
+  });
+
+  return toBuffer(workbook);
+}
+
+/** Повний перелік активних товарів каталогу — незалежно від залишку (розділ 6.8). */
+export async function getActiveProductsRows(): Promise<ActiveProductRow[]> {
+  const products = await prisma.product.findMany({
+    where: { is_active: true },
+    include: { supplier: { select: { name: true } } },
+    orderBy: { name: "asc" },
+  });
+
+  return products.map((product) => ({
+    sku: product.sku,
+    name: product.name,
+    category: product.category,
+    quantity: product.quantity,
+    min_threshold: product.min_threshold,
+    purchase_price: Number(product.purchase_price),
+    selling_price: Number(product.selling_price),
+    supplier_name: product.supplier?.name ?? null,
+    status: product.quantity <= product.min_threshold ? "deficit" : "ok",
+  }));
+}
+
+export async function activeProductsPdf(): Promise<Buffer> {
+  return renderPdf(activeProductsHtml(await getActiveProductsRows()));
+}
+
+export async function activeProductsExcel(): Promise<Buffer> {
+  const rows = await getActiveProductsRows();
+
+  const workbook = createWorkbook();
+  const sheet = workbook.addWorksheet("Активні товари");
+
+  sheet.addRow(["Активні товари"]).font = { bold: true, size: 14 };
+  sheet.addRow(["Станом на", formatDateTime(new Date())]);
+  sheet.addRow(["Позицій", rows.length]);
+  sheet.addRow([]);
+
+  styleHeaderRow(
+    sheet.addRow(["SKU", "Товар", "Категорія", "Постачальник", "Залишок", "Поріг", "Закупівля", "Продаж", "Стан"]),
+  );
+
+  for (const row of rows) {
+    sheet.addRow([
+      row.sku,
+      row.name,
+      row.category,
+      row.supplier_name ?? "—",
+      row.quantity,
+      row.min_threshold,
+      row.purchase_price,
+      row.selling_price,
+      row.status === "deficit" ? "Дефіцит" : "У нормі",
+    ]);
+  }
+
+  sheet.getColumn(7).numFmt = MONEY_FORMAT;
+  sheet.getColumn(8).numFmt = MONEY_FORMAT;
+  sheet.columns.forEach((column, index) => {
+    column.width = index === 1 ? 32 : 16;
+  });
+
+  return toBuffer(workbook);
+}
+
+interface PersonnelRow {
+  id: string;
+  type: keyof typeof typeLabels;
+  created_at: Date;
+  counterparty: string;
+  items_count: number;
+  total_amount: number;
+}
+
+async function getPersonnelRows(userId: string, query: { from?: string; to?: string }): Promise<PersonnelRow[]> {
+  const transactions = await prisma.transaction.findMany({
+    where: {
+      user_id: userId,
+      created_at: {
+        ...(query.from ? { gte: parseDateBoundary(query.from, false) } : {}),
+        ...(query.to ? { lte: parseDateBoundary(query.to, true) } : {}),
+      },
+    },
+    include: {
+      supplier: { select: { name: true } },
+      items: { select: { quantity: true, price: true } },
+    },
+    orderBy: { created_at: "desc" },
+  });
+
+  return transactions.map((transaction) => ({
+    id: transaction.id,
+    type: transaction.type,
+    created_at: transaction.created_at,
+    counterparty: transaction.supplier?.name || transaction.client_name || transaction.reason || "—",
+    items_count: transaction.items.length,
+    total_amount: transaction.items.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0),
+  }));
+}
+
+/** Звіт про персонал: усі накладні конкретного користувача за період (розділ 6.8). */
+export async function personnelExcel(userId: string, query: { from?: string; to?: string }): Promise<Buffer> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { full_name: true, email: true, role: true },
+  });
+  if (!user) {
+    throw new AppError(404, "Користувача не знайдено");
+  }
+
+  const rows = await getPersonnelRows(userId, query);
+  const totalAmount = rows.reduce((sum, row) => sum + row.total_amount, 0);
+
+  const workbook = createWorkbook();
+  const sheet = workbook.addWorksheet("Звіт по персоналу");
+
+  sheet.addRow([`Звіт по персоналу: ${user.full_name}`]).font = { bold: true, size: 14 };
+  sheet.addRow(["Email", user.email]);
+  sheet.addRow(["Період від", query.from ? formatDateTime(parseDateBoundary(query.from, false)) : "від початку"]);
+  sheet.addRow(["Період до", query.to ? formatDateTime(parseDateBoundary(query.to, true)) : "дотепер"]);
+  sheet.addRow(["Накладних", rows.length]);
+  sheet.addRow(["Загальна сума", totalAmount]).getCell(2).numFmt = MONEY_FORMAT;
+  sheet.addRow([]);
+
+  styleHeaderRow(sheet.addRow(["Дата", "Тип", "Контрагент / причина", "Позицій", "Сума"]));
+
+  for (const row of rows) {
+    sheet.addRow([
+      formatDateTime(row.created_at),
+      typeLabels[row.type],
+      row.counterparty,
+      row.items_count,
+      row.total_amount,
+    ]);
+  }
+
+  sheet.getColumn(5).numFmt = MONEY_FORMAT;
+  sheet.columns.forEach((column, index) => {
+    column.width = index === 2 ? 28 : 18;
   });
 
   return toBuffer(workbook);

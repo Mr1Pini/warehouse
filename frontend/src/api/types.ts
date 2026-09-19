@@ -157,6 +157,7 @@ export interface Transaction {
   supplier: { id: string; name: string } | null;
   items: TransactionItem[];
   total_amount: number;
+  inventory_check: { expected_qty: number; actual_qty: number; difference: number } | null;
 }
 
 export interface TransactionListResponse {

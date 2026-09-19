@@ -106,8 +106,17 @@ function bucketKey(date: Date, groupBy: "day" | "week"): string {
   return copy.toISOString().slice(0, 10);
 }
 
-/** Динаміка продажів по днях/тижнях. Порожні періоди заповнюються нулями. */
-export async function getSalesTrend(query: { from?: string; to?: string; groupBy?: string }) {
+/**
+ * Динаміка по днях/тижнях для одного типу транзакцій. Порожні періоди
+ * заповнюються нулями. Той самий рушій обслуговує і продажі (OUTGOING —
+ * "Динаміка продажів"), і закупівлі (INCOMING — "Динаміка витрат"): поля
+ * revenue/total_revenue в обох випадках означають "сума quantity × price
+ * по позиціях цього типу", просто фронтенд підписує їх по-різному.
+ */
+async function getTransactionTrend(
+  type: TransactionType,
+  query: { from?: string; to?: string; groupBy?: string },
+) {
   const groupBy = query.groupBy === "week" ? "week" : "day";
   if (query.groupBy && query.groupBy !== "day" && query.groupBy !== "week") {
     throw new AppError(400, "groupBy має бути day або week");
@@ -118,7 +127,7 @@ export async function getSalesTrend(query: { from?: string; to?: string; groupBy
 
   const items = await prisma.transactionItem.findMany({
     where: {
-      transaction: { type: TransactionType.OUTGOING, created_at: { gte: from, lte: to } },
+      transaction: { type, created_at: { gte: from, lte: to } },
     },
     select: {
       quantity: true,
@@ -167,6 +176,14 @@ export async function getSalesTrend(query: { from?: string; to?: string; groupBy
     total_units: points.reduce((sum, point) => sum + point.units, 0),
     points,
   };
+}
+
+export async function getSalesTrend(query: { from?: string; to?: string; groupBy?: string }) {
+  return getTransactionTrend(TransactionType.OUTGOING, query);
+}
+
+export async function getExpensesTrend(query: { from?: string; to?: string; groupBy?: string }) {
+  return getTransactionTrend(TransactionType.INCOMING, query);
 }
 
 /** Маржа (selling_price − purchase_price) по товарах і в розрізі категорій. */

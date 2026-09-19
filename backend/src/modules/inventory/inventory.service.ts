@@ -101,7 +101,7 @@ export async function createCheck(userId: string, input: CreateCheckInput) {
 }
 
 export interface CheckQuery {
-  product_id?: string;
+  search?: string;
   from?: string;
   to?: string;
   page?: string;
@@ -110,8 +110,13 @@ export interface CheckQuery {
 export async function listChecks(query: CheckQuery) {
   const where: Prisma.InventoryCheckWhereInput = {};
 
-  if (query.product_id) {
-    where.product_id = query.product_id;
+  if (query.search) {
+    where.product = {
+      OR: [
+        { sku: { contains: query.search, mode: "insensitive" } },
+        { name: { contains: query.search, mode: "insensitive" } },
+      ],
+    };
   }
 
   if (query.from || query.to) {

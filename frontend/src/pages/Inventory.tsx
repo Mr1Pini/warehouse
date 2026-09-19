@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
+import Modal from "../components/Modal";
 import { extractErrorMessage } from "../api/errors";
 import { createCheck, fetchChecks, fetchExpectedQuantity } from "../api/inventory";
 import { fetchProducts } from "../api/products";
@@ -30,18 +32,19 @@ function DifferenceCell({ difference }: { difference: number }) {
 
 export default function Inventory() {
   const [products, setProducts] = useState<Product[]>([]);
+
+  const [isFormOpen, setIsFormOpen] = useState(false);
   const [productId, setProductId] = useState("");
   const [expectedQty, setExpectedQty] = useState<number | null>(null);
   const [actualQty, setActualQty] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [checks, setChecks] = useState<InventoryCheck[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
-  const [productFilter, setProductFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -53,7 +56,7 @@ export default function Inventory() {
     try {
       const data = await fetchChecks({
         page,
-        product_id: productFilter || undefined,
+        search: search || undefined,
         from: from || undefined,
         to: to || undefined,
       });
@@ -67,10 +70,12 @@ export default function Inventory() {
     }
   }
 
+  // Debounced server-side пошук за SKU/назвою — той самий патерн, що й на сторінці товарів
   useEffect(() => {
-    loadChecks();
+    const timeout = setTimeout(loadChecks, 300);
+    return () => clearTimeout(timeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, productFilter, from, to]);
+  }, [page, search, from, to]);
 
   async function loadProducts() {
     const list = await fetchProducts();
@@ -81,6 +86,14 @@ export default function Inventory() {
     loadProducts().catch(() => {});
   }, []);
 
+  function openForm() {
+    setProductId("");
+    setExpectedQty(null);
+    setActualQty("");
+    setFormError(null);
+    setIsFormOpen(true);
+  }
+
   // Очікуваний залишок беремо з сервера на момент початку перевірки, а не зі
   // списку товарів — щоб комірник бачив актуальне значення (розділ 4.1).
   async function handleProductChange(id: string) {
@@ -88,7 +101,6 @@ export default function Inventory() {
     setExpectedQty(null);
     setActualQty("");
     setFormError(null);
-    setSuccessMessage(null);
     if (!id) return;
     try {
       const data = await fetchExpectedQuantity(id);
@@ -98,20 +110,25 @@ export default function Inventory() {
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  const difference = expectedQty !== null && actualQty !== "" ? Number(actualQty) - expectedQty : null;
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (expectedQty === null || difference === null) return;
+
+    const product = products.find((p) => p.id === productId);
+    const confirmed = window.confirm(
+      `Зберегти результат інвентаризації для "${product?.name ?? ""}"?\nОчікувалось: ${expectedQty}, фактично: ${actualQty}${
+        difference !== 0 ? ` (різниця ${difference > 0 ? "+" : ""}${difference})` : ""
+      }.`,
+    );
+    if (!confirmed) return;
+
     setFormError(null);
-    setSuccessMessage(null);
     setIsSubmitting(true);
     try {
-      const check = await createCheck({ product_id: productId, actual_qty: Number(actualQty) });
-      setSuccessMessage(
-        check.difference === 0
-          ? "Розбіжностей немає — залишок підтверджено"
-          : `Зафіксовано розбіжність ${check.difference > 0 ? "+" : ""}${check.difference}, створено коригування`,
-      );
-      setActualQty("");
-      setExpectedQty(check.actual_qty);
+      await createCheck({ product_id: productId, actual_qty: Number(actualQty) });
+      setIsFormOpen(false);
       await Promise.all([loadChecks(), loadProducts()]);
     } catch (err) {
       setFormError(extractErrorMessage(err, "Не вдалося зберегти результат інвентаризації"));
@@ -120,74 +137,17 @@ export default function Inventory() {
     }
   }
 
-  const difference = expectedQty !== null && actualQty !== "" ? Number(actualQty) - expectedQty : null;
-
   return (
     <div>
-      <h1 className="mb-4 text-xl font-semibold text-gray-900">Інвентаризація</h1>
-
-      <form
-        onSubmit={handleSubmit}
-        className="mb-8 rounded-lg border border-gray-200 bg-white p-4"
-      >
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-64 flex-1">
-            <label className="mb-1 block text-sm font-medium text-gray-700">Товар</label>
-            <select
-              required
-              value={productId}
-              onChange={(e) => handleProductChange(e.target.value)}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
-            >
-              <option value="">— оберіть товар —</option>
-              {products.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.sku} · {product.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Очікується</label>
-            <div className="w-28 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-right text-sm tabular-nums text-gray-600">
-              {expectedQty ?? "—"}
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Фактично</label>
-            <input
-              required
-              type="number"
-              min="0"
-              step="1"
-              disabled={expectedQty === null}
-              value={actualQty}
-              onChange={(e) => setActualQty(e.target.value)}
-              className="w-28 rounded-md border border-gray-300 px-3 py-2 text-right text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:bg-gray-50"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Різниця</label>
-            <div className="w-28 px-3 py-2 text-right text-sm">
-              {difference === null ? <span className="text-gray-400">—</span> : <DifferenceCell difference={difference} />}
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isSubmitting || expectedQty === null}
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
-          >
-            {isSubmitting ? "Збереження..." : "Зберегти"}
-          </button>
-        </div>
-
-        {formError && <p className="mt-3 text-sm text-status-danger">{formError}</p>}
-        {successMessage && <p className="mt-3 text-sm text-status-ok">{successMessage}</p>}
-      </form>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-xl font-semibold text-gray-900">Інвентаризація</h1>
+        <button
+          onClick={openForm}
+          className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+        >
+          Провести інвентаризацію
+        </button>
+      </div>
 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-lg font-semibold text-gray-900">Історія переобліків</h2>
@@ -195,21 +155,15 @@ export default function Inventory() {
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="mb-1 block text-xs font-medium text-gray-500">Товар</label>
-            <select
-              value={productFilter}
+            <input
+              value={search}
               onChange={(e) => {
-                setProductFilter(e.target.value);
+                setSearch(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
-            >
-              <option value="">Усі товари</option>
-              {products.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.sku}
-                </option>
-              ))}
-            </select>
+              placeholder="Пошук за SKU або назвою..."
+              className="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            />
           </div>
 
           <div>
@@ -322,6 +276,73 @@ export default function Inventory() {
           </button>
         </div>
       </div>
+
+      {isFormOpen && (
+        <Modal title="Провести інвентаризацію" onClose={() => setIsFormOpen(false)}>
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">Товар</label>
+              <select
+                required
+                value={productId}
+                onChange={(e) => handleProductChange(e.target.value)}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              >
+                <option value="">— оберіть товар —</option>
+                {products.map((product) => (
+                  <option key={product.id} value={product.id}>
+                    {product.sku} · {product.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Очікується</label>
+                <div className="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-right text-sm tabular-nums text-gray-600">
+                  {expectedQty ?? "—"}
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Фактично</label>
+                <input
+                  required
+                  type="number"
+                  min="0"
+                  step="1"
+                  disabled={expectedQty === null}
+                  value={actualQty}
+                  onChange={(e) => setActualQty(e.target.value)}
+                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-right text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:bg-gray-50"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">Різниця</label>
+                <div className="flex h-[38px] items-center justify-end px-3 text-sm">
+                  {difference === null ? (
+                    <span className="text-gray-400">—</span>
+                  ) : (
+                    <DifferenceCell difference={difference} />
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {formError && <p className="text-sm text-status-danger">{formError}</p>}
+
+            <button
+              type="submit"
+              disabled={isSubmitting || expectedQty === null}
+              className="w-full rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+            >
+              {isSubmitting ? "Збереження..." : "Зберегти"}
+            </button>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

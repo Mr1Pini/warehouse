@@ -2,7 +2,7 @@ import { apiClient } from "./client";
 import type { ExpectedQuantity, InventoryCheck, InventoryCheckListResponse } from "./types";
 
 export interface CheckFilters {
-  product_id?: string;
+  search?: string;
   from?: string;
   to?: string;
   page?: number;
