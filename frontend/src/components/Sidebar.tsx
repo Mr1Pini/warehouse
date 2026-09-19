@@ -34,7 +34,7 @@ export default function Sidebar() {
   const visibleItems = menuItems.filter((item) => !item.allowed || (user && item.allowed.includes(user.role)));
 
   return (
-    <aside className="flex h-screen w-60 shrink-0 flex-col bg-sidebar">
+    <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col self-start bg-sidebar">
       <div className="flex items-center gap-2.5 px-4 py-5">
         <span className="flex h-7 w-7 items-center justify-center rounded-md bg-sidebar-accent text-sm font-bold text-sidebar">
           W
