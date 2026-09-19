@@ -17,11 +17,11 @@ export default function Modal({ title, onClose, children, wide }: ModalProps) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+          <h2 className="text-lg font-semibold text-ink-900">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
+            className="text-ink-400 hover:text-ink-600"
             aria-label="Закрити"
           >
             ✕

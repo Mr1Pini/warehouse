@@ -4,7 +4,7 @@ const styles: Record<RatingTier, string> = {
   high: "bg-green-50 text-status-ok",
   mid: "bg-amber-50 text-status-warning",
   low: "bg-red-50 text-status-danger",
-  none: "bg-gray-100 text-gray-500",
+  none: "bg-ink-100 text-ink-500",
 };
 
 export const ratingTierLabels: Record<RatingTier, string> = {

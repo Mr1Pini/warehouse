@@ -149,7 +149,7 @@ export default function TransactionTypeList({ type }: Props) {
           <Link to="/transactions" className="text-sm font-medium text-accent hover:text-accent-hover">
             ← Усі операції
           </Link>
-          <h1 className="mt-1 text-xl font-semibold text-gray-900">{title}</h1>
+          <h1 className="mt-1 text-xl font-semibold text-ink-900">{title}</h1>
         </div>
 
         <button
@@ -162,21 +162,21 @@ export default function TransactionTypeList({ type }: Props) {
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">{counterpartyLabel}</label>
+          <label className="mb-1 block text-xs font-medium text-ink-500">{counterpartyLabel}</label>
           <input
             value={search}
             onChange={(e) => changeFilter(setSearch, e.target.value)}
             placeholder={searchPlaceholder}
-            className="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="w-56 rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">Товар</label>
+          <label className="mb-1 block text-xs font-medium text-ink-500">Товар</label>
           <select
             value={productId}
             onChange={(e) => changeFilter(setProductId, e.target.value)}
-            className="w-48 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="w-48 rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           >
             <option value="">Усі товари</option>
             {products.map((product) => (
@@ -188,22 +188,22 @@ export default function TransactionTypeList({ type }: Props) {
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">Від</label>
+          <label className="mb-1 block text-xs font-medium text-ink-500">Від</label>
           <input
             type="date"
             value={from}
             onChange={(e) => changeFilter(setFrom, e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">До</label>
+          <label className="mb-1 block text-xs font-medium text-ink-500">До</label>
           <input
             type="date"
             value={to}
             onChange={(e) => changeFilter(setTo, e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 
@@ -216,7 +216,7 @@ export default function TransactionTypeList({ type }: Props) {
               setTo("");
               setPage(1);
             }}
-            className="px-2 py-2 text-sm font-medium text-gray-500 hover:text-gray-700"
+            className="px-2 py-2 text-sm font-medium text-ink-500 hover:text-ink-700"
           >
             Скинути
           </button>
@@ -225,9 +225,9 @@ export default function TransactionTypeList({ type }: Props) {
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-lg border border-ink-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+          <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
             <tr>
               <th className="px-4 py-3">Дата</th>
               <th className="px-4 py-3">{counterpartyLabel}</th>
@@ -238,17 +238,17 @@ export default function TransactionTypeList({ type }: Props) {
               <th className="px-4 py-3 text-right">Накладна</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-ink-200">
             {isLoading && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={7} className="px-4 py-6 text-center text-ink-400">
                   Завантаження...
                 </td>
               </tr>
             )}
             {!isLoading && transactions.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={7} className="px-4 py-6 text-center text-ink-400">
                   Операцій не знайдено
                 </td>
               </tr>
@@ -257,11 +257,11 @@ export default function TransactionTypeList({ type }: Props) {
               const product = productSummary(transaction);
               const shortDelivery = isIncoming && hasShortDelivery(transaction);
               return (
-                <tr key={transaction.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDate(transaction.created_at)}</td>
-                  <td className="px-4 py-3 text-gray-900">{counterparty(transaction)}</td>
-                  <td className="px-4 py-3 text-gray-600">{transaction.user.full_name}</td>
-                  <td className="px-4 py-3 text-gray-700" title={product.title}>
+                <tr key={transaction.id} className="hover:bg-ink-50">
+                  <td className="px-4 py-3 whitespace-nowrap text-ink-600">{formatDate(transaction.created_at)}</td>
+                  <td className="px-4 py-3 text-ink-900">{counterparty(transaction)}</td>
+                  <td className="px-4 py-3 text-ink-600">{transaction.user.full_name}</td>
+                  <td className="px-4 py-3 text-ink-700" title={product.title}>
                     {product.text}
                     {shortDelivery && (
                       <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-status-warning">
@@ -269,8 +269,8 @@ export default function TransactionTypeList({ type }: Props) {
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{transaction.items.length}</td>
-                  <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900">
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">{transaction.items.length}</td>
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-ink-900">
                     {transaction.total_amount.toFixed(2)}
                   </td>
                   <td className="px-4 py-3 text-right">
@@ -288,13 +288,13 @@ export default function TransactionTypeList({ type }: Props) {
         </table>
       </div>
 
-      <div className="mt-4 flex items-center justify-between text-sm text-gray-500">
+      <div className="mt-4 flex items-center justify-between text-sm text-ink-500">
         <span>Усього: {total}</span>
         <div className="flex items-center gap-3">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1}
-            className="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            className="rounded-md border border-ink-300 px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-40"
           >
             Назад
           </button>
@@ -304,7 +304,7 @@ export default function TransactionTypeList({ type }: Props) {
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages}
-            className="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            className="rounded-md border border-ink-300 px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-40"
           >
             Далі
           </button>

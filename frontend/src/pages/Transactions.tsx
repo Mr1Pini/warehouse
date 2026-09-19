@@ -69,7 +69,7 @@ const typeNavCards: {
 
 const navCardTone: Record<string, string> = {
   ok: "bg-green-50 text-status-ok",
-  accent: "bg-indigo-50 text-accent",
+  accent: "bg-teal-50 text-accent",
   danger: "bg-red-50 text-status-danger",
 };
 
@@ -131,23 +131,23 @@ export default function Transactions() {
 
   return (
     <div>
-      <h1 className="mb-4 text-xl font-semibold text-gray-900">Операції</h1>
+      <h1 className="mb-4 text-xl font-semibold text-ink-900">Операції</h1>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         {typeNavCards.map((card) => (
           <Link
             key={card.to}
             to={card.to}
-            className="flex items-center gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
+            className="flex items-center gap-4 rounded-lg border border-ink-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
           >
             <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${navCardTone[card.tone]}`}>
               {card.icon}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-gray-900">{card.title}</p>
-              <p className="truncate text-xs text-gray-500">{card.description}</p>
+              <p className="text-sm font-semibold text-ink-900">{card.title}</p>
+              <p className="truncate text-xs text-ink-500">{card.description}</p>
             </div>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-gray-300">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-ink-400">
               <path d="m9 18 6-6-6-6" />
             </svg>
           </Link>
@@ -156,11 +156,11 @@ export default function Transactions() {
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">Тип</label>
+          <label className="mb-1 block text-xs font-medium text-ink-500">Тип</label>
           <select
             value={typeFilter}
             onChange={(e) => changeFilter(setTypeFilter, e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           >
             <option value="">Усі типи</option>
             {Object.entries(transactionTypeLabels).map(([value, label]) => (
@@ -172,22 +172,22 @@ export default function Transactions() {
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">Від</label>
+          <label className="mb-1 block text-xs font-medium text-ink-500">Від</label>
           <input
             type="date"
             value={from}
             onChange={(e) => changeFilter(setFrom, e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-gray-500">До</label>
+          <label className="mb-1 block text-xs font-medium text-ink-500">До</label>
           <input
             type="date"
             value={to}
             onChange={(e) => changeFilter(setTo, e.target.value)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           />
         </div>
 
@@ -199,7 +199,7 @@ export default function Transactions() {
               setTo("");
               setPage(1);
             }}
-            className="px-2 py-2 text-sm font-medium text-gray-500 hover:text-gray-700"
+            className="px-2 py-2 text-sm font-medium text-ink-500 hover:text-ink-700"
           >
             Скинути
           </button>
@@ -208,9 +208,9 @@ export default function Transactions() {
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-lg border border-ink-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+          <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
             <tr>
               <th className="px-4 py-3">Дата</th>
               <th className="px-4 py-3">Тип</th>
@@ -220,24 +220,24 @@ export default function Transactions() {
               <th className="px-4 py-3 text-right">Сума</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-ink-200">
             {isLoading && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={6} className="px-4 py-6 text-center text-ink-400">
                   Завантаження...
                 </td>
               </tr>
             )}
             {!isLoading && transactions.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={6} className="px-4 py-6 text-center text-ink-400">
                   Операцій не знайдено
                 </td>
               </tr>
             )}
             {transactions.map((transaction) => (
-              <tr key={transaction.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3 whitespace-nowrap text-gray-600">
+              <tr key={transaction.id} className="hover:bg-ink-50">
+                <td className="px-4 py-3 whitespace-nowrap text-ink-600">
                   <Link to={`/transactions/${transaction.id}`} className="hover:text-accent">
                     {formatDate(transaction.created_at)}
                   </Link>
@@ -245,10 +245,10 @@ export default function Transactions() {
                 <td className="px-4 py-3">
                   <TransactionTypeBadge type={transaction.type} />
                 </td>
-                <td className="px-4 py-3 text-gray-900">{counterparty(transaction)}</td>
-                <td className="px-4 py-3 text-gray-600">{transaction.user.full_name}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-gray-600">{transaction.items.length}</td>
-                <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900">
+                <td className="px-4 py-3 text-ink-900">{counterparty(transaction)}</td>
+                <td className="px-4 py-3 text-ink-600">{transaction.user.full_name}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-ink-600">{transaction.items.length}</td>
+                <td className="px-4 py-3 text-right tabular-nums font-medium text-ink-900">
                   {transaction.total_amount.toFixed(2)}
                 </td>
               </tr>
@@ -257,13 +257,13 @@ export default function Transactions() {
         </table>
       </div>
 
-      <div className="mt-4 flex items-center justify-between text-sm text-gray-500">
+      <div className="mt-4 flex items-center justify-between text-sm text-ink-500">
         <span>Усього: {total}</span>
         <div className="flex items-center gap-3">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1}
-            className="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            className="rounded-md border border-ink-300 px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-40"
           >
             Назад
           </button>
@@ -273,7 +273,7 @@ export default function Transactions() {
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages}
-            className="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            className="rounded-md border border-ink-300 px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-40"
           >
             Далі
           </button>

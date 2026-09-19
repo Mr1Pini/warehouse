@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#4F46E5"/>
+  <rect width="32" height="32" rx="7" fill="#0F766E"/>
   <g transform="translate(6,5)" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
     <path d="M20 15.2V6.8a2 2 0 0 0-1-1.73L12.5 1.2a2 2 0 0 0-2 0L3 5.07A2 2 0 0 0 2 6.8v8.4a2 2 0 0 0 1 1.73l7.5 3.87a2 2 0 0 0 2 0L20 16.93A2 2 0 0 0 20 15.2z"/>
     <polyline points="2.6 6.2 11 11.1 19.4 6.2"/>

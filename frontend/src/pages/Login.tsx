@@ -70,17 +70,17 @@ export default function Login() {
   return (
     <div className="flex min-h-screen bg-surface">
       {/* Брендована панель — прихована на вузьких екранах */}
-      <div className="relative hidden w-[45%] flex-col justify-between overflow-hidden bg-accent px-12 py-12 text-white lg:flex">
+      <div className="relative hidden w-[45%] flex-col justify-between overflow-hidden bg-sidebar px-12 py-12 text-white lg:flex">
         <div
           className="pointer-events-none absolute inset-0 opacity-20"
           style={{
             backgroundImage:
-              "radial-gradient(circle at 20% 20%, rgba(255,255,255,0.5) 0, transparent 45%), radial-gradient(circle at 85% 75%, rgba(255,255,255,0.35) 0, transparent 40%)",
+              "radial-gradient(circle at 20% 20%, rgba(52,211,153,0.35) 0, transparent 45%), radial-gradient(circle at 85% 75%, rgba(52,211,153,0.22) 0, transparent 40%)",
           }}
         />
 
         <div className="relative flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/15">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-sidebar-accent text-sidebar">
             <BoxMark />
           </span>
           <span className="text-lg font-semibold">Warehouse</span>
@@ -90,7 +90,7 @@ export default function Login() {
           <h1 className="mb-4 max-w-sm text-3xl font-semibold leading-tight">
             Складський облік, який не дає жодній деталі загубитись
           </h1>
-          <p className="max-w-sm text-sm text-indigo-100">
+          <p className="max-w-sm text-sm text-teal-100">
             Прихід, продаж, списання, інвентаризація й аналітика — в одному робочому інструменті
             для всієї команди.
           </p>
@@ -103,14 +103,14 @@ export default function Login() {
                 </span>
                 <div>
                   <p className="text-sm font-medium text-white">{feature.title}</p>
-                  <p className="text-sm text-indigo-100">{feature.text}</p>
+                  <p className="text-sm text-teal-100">{feature.text}</p>
                 </div>
               </li>
             ))}
           </ul>
         </div>
 
-        <p className="relative text-xs text-indigo-200">Проєктно-технологічна практика || Клюк Орест ОІ-45</p>
+        <p className="relative text-xs text-teal-200">Проєктно-технологічна практика || Клюк Орест ОІ-45</p>
       </div>
 
       {/* Форма входу */}
@@ -120,19 +120,19 @@ export default function Login() {
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-white">
               <BoxMark />
             </span>
-            <span className="text-lg font-semibold text-gray-900">Warehouse</span>
+            <span className="text-lg font-semibold text-ink-900">Warehouse</span>
           </div>
 
-          <h2 className="mb-1 text-xl font-semibold text-gray-900">Вхід у систему</h2>
-          <p className="mb-8 text-sm text-gray-500">Введіть облікові дані, щоб продовжити роботу</p>
+          <h2 className="mb-1 text-xl font-semibold text-ink-900">Вхід у систему</h2>
+          <p className="mb-8 text-sm text-ink-500">Введіть облікові дані, щоб продовжити роботу</p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-ink-700">
                 Email
               </label>
               <div className="relative">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-400">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-400">
                   <MailIcon />
                 </span>
                 <input
@@ -141,18 +141,18 @@ export default function Login() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 py-2.5 pl-10 pr-3 text-sm transition-colors focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="w-full rounded-md border border-ink-300 py-2.5 pl-10 pr-3 text-sm transition-colors focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                   placeholder="you@example.com"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-ink-700">
                 Пароль
               </label>
               <div className="relative">
-                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-400">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-ink-400">
                   <LockIcon />
                 </span>
                 <input
@@ -161,7 +161,7 @@ export default function Login() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 py-2.5 pl-10 pr-3 text-sm transition-colors focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="w-full rounded-md border border-ink-300 py-2.5 pl-10 pr-3 text-sm transition-colors focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                   placeholder="••••••••"
                 />
               </div>

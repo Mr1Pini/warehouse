@@ -107,12 +107,12 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
       <form onSubmit={handleSubmit} className="space-y-4">
         {type === "INCOMING" && (
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Постачальник</label>
+            <label className="mb-1 block text-sm font-medium text-ink-700">Постачальник</label>
             <select
               required
               value={supplierId}
               onChange={(e) => setSupplierId(e.target.value)}
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             >
               <option value="">— оберіть постачальника —</option>
               {suppliers.map((supplier) => (
@@ -126,33 +126,33 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
 
         {type === "OUTGOING" && (
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Клієнт</label>
+            <label className="mb-1 block text-sm font-medium text-ink-700">Клієнт</label>
             <input
               required
               value={clientName}
               onChange={(e) => setClientName(e.target.value)}
               placeholder="Назва клієнта або ФОП"
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
         )}
 
         {type === "WRITE_OFF" && (
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Причина списання</label>
+            <label className="mb-1 block text-sm font-medium text-ink-700">Причина списання</label>
             <input
               required
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Брак, пошкодження, строк придатності..."
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
         )}
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-sm font-medium text-gray-700">Позиції</span>
+            <span className="text-sm font-medium text-ink-700">Позиції</span>
             <button
               type="button"
               onClick={() => setRows((prev) => [...prev, { ...emptyRow }])}
@@ -172,7 +172,7 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
                       required
                       value={row.product_id}
                       onChange={(e) => handleProductChange(index, e.target.value)}
-                      className="w-full rounded-md border border-gray-300 px-2 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                      className="w-full rounded-md border border-ink-300 px-2 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                     >
                       <option value="">— товар —</option>
                       {availableProducts.map((product) => (
@@ -182,7 +182,7 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
                       ))}
                     </select>
                     {type !== "INCOMING" && stock !== null && (
-                      <span className="mt-0.5 block text-xs text-gray-400">у наявності: {stock}</span>
+                      <span className="mt-0.5 block text-xs text-ink-400">у наявності: {stock}</span>
                     )}
                   </div>
 
@@ -195,7 +195,7 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
                       value={row.ordered_quantity}
                       onChange={(e) => handleOrderedChange(index, e.target.value)}
                       placeholder="замовл."
-                      className="w-24 rounded-md border border-gray-300 px-2 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                      className="w-24 rounded-md border border-ink-300 px-2 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                     />
                   )}
 
@@ -207,7 +207,7 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
                     value={row.quantity}
                     onChange={(e) => updateRow(index, { quantity: e.target.value })}
                     placeholder={showOrdered ? "прийнято" : "к-сть"}
-                    className="w-24 rounded-md border border-gray-300 px-2 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                    className="w-24 rounded-md border border-ink-300 px-2 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                   />
 
                   {showPrice && (
@@ -219,7 +219,7 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
                       value={row.price}
                       onChange={(e) => updateRow(index, { price: e.target.value })}
                       placeholder="ціна"
-                      className="w-28 rounded-md border border-gray-300 px-2 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                      className="w-28 rounded-md border border-ink-300 px-2 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                     />
                   )}
 
@@ -227,7 +227,7 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
                     type="button"
                     onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
                     disabled={rows.length === 1}
-                    className="px-1 py-2 text-gray-400 hover:text-status-danger disabled:opacity-30"
+                    className="px-1 py-2 text-ink-400 hover:text-status-danger disabled:opacity-30"
                     aria-label="Видалити позицію"
                   >
                     ✕
@@ -239,8 +239,8 @@ export default function TransactionForm({ type, products, suppliers, onClose, on
         </div>
 
         {showPrice && (
-          <div className="flex justify-end text-sm text-gray-600">
-            Сума: <span className="ml-2 font-semibold tabular-nums text-gray-900">{total.toFixed(2)}</span>
+          <div className="flex justify-end text-sm text-ink-600">
+            Сума: <span className="ml-2 font-semibold tabular-nums text-ink-900">{total.toFixed(2)}</span>
           </div>
         )}
 

@@ -8,9 +8,9 @@ import type { FinancialSummary, Product } from "../api/types";
 type Tone = "default" | "danger" | "ok";
 
 const toneStyles: Record<Tone, { icon: string; value: string }> = {
-  default: { icon: "bg-indigo-50 text-accent", value: "text-gray-900" },
+  default: { icon: "bg-teal-50 text-accent", value: "text-ink-900" },
   danger: { icon: "bg-red-50 text-status-danger", value: "text-status-danger" },
-  ok: { icon: "bg-green-50 text-status-ok", value: "text-gray-900" },
+  ok: { icon: "bg-green-50 text-status-ok", value: "text-ink-900" },
 };
 
 function BoxIcon() {
@@ -62,13 +62,13 @@ function KpiCard({ label, value, hint, tone = "default", icon, to }: KpiCardProp
   const styles = toneStyles[tone];
 
   const card = (
-    <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
+    <div className="rounded-lg border border-ink-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
       <div className="flex items-start justify-between">
-        <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
+        <p className="text-xs font-medium uppercase tracking-wide text-ink-500">{label}</p>
         <span className={`flex h-8 w-8 items-center justify-center rounded-md ${styles.icon}`}>{icon}</span>
       </div>
       <p className={`mt-3 text-2xl font-semibold ${styles.value}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-gray-500">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-ink-500">{hint}</p>}
     </div>
   );
 
@@ -114,7 +114,7 @@ export default function Dashboard() {
 
   return (
     <div>
-      <h1 className="mb-4 text-xl font-semibold text-gray-900">Дашборд</h1>
+      <h1 className="mb-4 text-xl font-semibold text-ink-900">Дашборд</h1>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
@@ -157,12 +157,12 @@ export default function Dashboard() {
       </div>
 
       {deficitProducts.length > 0 && (
-        <div className="mt-6 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
-          <div className="border-b border-gray-100 px-4 py-3">
-            <h2 className="text-sm font-semibold text-gray-900">Позиції, що потребують поповнення</h2>
+        <div className="mt-6 overflow-hidden rounded-lg border border-ink-200 bg-white shadow-sm">
+          <div className="border-b border-ink-200 px-4 py-3">
+            <h2 className="text-sm font-semibold text-ink-900">Позиції, що потребують поповнення</h2>
           </div>
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
               <tr>
                 <th className="px-4 py-3">Товар</th>
                 <th className="px-4 py-3">Категорія</th>
@@ -170,17 +170,17 @@ export default function Dashboard() {
                 <th className="px-4 py-3 text-right">Поріг</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-ink-200">
               {deficitProducts.map((product) => (
                 <tr key={product.id}>
-                  <td className="px-4 py-3 text-gray-900">
-                    <span className="font-mono text-xs text-gray-500">{product.sku}</span> {product.name}
+                  <td className="px-4 py-3 text-ink-900">
+                    <span className="font-mono text-xs text-ink-500">{product.sku}</span> {product.name}
                   </td>
-                  <td className="px-4 py-3 text-gray-600">{product.category}</td>
+                  <td className="px-4 py-3 text-ink-600">{product.category}</td>
                   <td className="px-4 py-3 text-right tabular-nums font-medium text-status-danger">
                     {product.quantity}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-500">{product.min_threshold}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-500">{product.min_threshold}</td>
                 </tr>
               ))}
             </tbody>

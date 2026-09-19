@@ -9,7 +9,7 @@ export const transactionTypeLabels: Record<TransactionType, string> = {
 
 const typeStyles: Record<TransactionType, string> = {
   INCOMING: "bg-green-50 text-status-ok",
-  OUTGOING: "bg-indigo-50 text-accent",
+  OUTGOING: "bg-teal-50 text-accent",
   WRITE_OFF: "bg-red-50 text-status-danger",
   ADJUSTMENT: "bg-amber-50 text-status-warning",
 };

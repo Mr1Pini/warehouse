@@ -14,7 +14,7 @@ import {
   typeLabels,
 } from "./reports.templates";
 
-const ACCENT = "FF4F46E5";
+const ACCENT = "FF0F766E"; // teal-700 — той самий акцент, що й у застосунку
 const HEADER_TEXT = "FFFFFFFF";
 const MONEY_FORMAT = '#,##0.00';
 

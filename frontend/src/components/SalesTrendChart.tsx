@@ -67,14 +67,14 @@ interface Props {
 export default function SalesTrendChart({
   points,
   groupBy,
-  color = "#4F46E5",
+  color = "#0F766E",
   valueLabel = "Виручка",
   ariaLabel = "Динаміка продажів",
 }: Props) {
   const [hovered, setHovered] = useState<number | null>(null);
 
   if (points.length === 0) {
-    return <p className="py-12 text-center text-sm text-gray-400">Немає даних за обраний період</p>;
+    return <p className="py-12 text-center text-sm text-ink-400">Немає даних за обраний період</p>;
   }
 
   const maxRevenue = Math.max(...points.map((point) => point.revenue));
@@ -101,14 +101,14 @@ export default function SalesTrendChart({
               x2={WIDTH - MARGIN.right}
               y1={yOf(tick)}
               y2={yOf(tick)}
-              stroke="#E5E7EB"
+              stroke="#DCEAE3"
               strokeWidth={1}
             />
             <text
               x={MARGIN.left - 10}
               y={yOf(tick) + 4}
               textAnchor="end"
-              className="fill-gray-400"
+              className="fill-ink-400"
               style={{ fontSize: 11, fontVariantNumeric: "tabular-nums" }}
             >
               {formatCompact(tick)}
@@ -134,7 +134,7 @@ export default function SalesTrendChart({
             x={xOf(peakIndex) + barWidth / 2}
             y={yOf(points[peakIndex].revenue) - 7}
             textAnchor="middle"
-            className="fill-gray-700"
+            className="fill-ink-700"
             style={{ fontSize: 11, fontWeight: 600 }}
           >
             {formatCompact(points[peakIndex].revenue)}
@@ -148,7 +148,7 @@ export default function SalesTrendChart({
               x={MARGIN.left + index * slotWidth + slotWidth / 2}
               y={HEIGHT - 8}
               textAnchor="middle"
-              className="fill-gray-400"
+              className="fill-ink-400"
               style={{ fontSize: 11, fontVariantNumeric: "tabular-nums" }}
             >
               {point.period.slice(8)}.{point.period.slice(5, 7)}
@@ -173,18 +173,18 @@ export default function SalesTrendChart({
 
       {active && (
         <div
-          className="pointer-events-none absolute -translate-x-1/2 rounded-md border border-gray-200 bg-white px-3 py-2 text-xs shadow-lg"
+          className="pointer-events-none absolute -translate-x-1/2 rounded-md border border-ink-200 bg-white px-3 py-2 text-xs shadow-lg"
           style={{
             left: `${((MARGIN.left + (hovered! + 0.5) * slotWidth) / WIDTH) * 100}%`,
             top: 0,
           }}
         >
-          <div className="mb-1 font-medium text-gray-900">{formatPeriod(active.period, groupBy)}</div>
-          <div className="tabular-nums text-gray-600">
+          <div className="mb-1 font-medium text-ink-900">{formatPeriod(active.period, groupBy)}</div>
+          <div className="tabular-nums text-ink-600">
             {valueLabel}: {formatFull(active.revenue)}
           </div>
-          <div className="tabular-nums text-gray-600">Одиниць: {active.units}</div>
-          <div className="tabular-nums text-gray-600">Накладних: {active.orders}</div>
+          <div className="tabular-nums text-ink-600">Одиниць: {active.units}</div>
+          <div className="tabular-nums text-ink-600">Накладних: {active.orders}</div>
         </div>
       )}
     </div>

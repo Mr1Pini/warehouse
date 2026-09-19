@@ -19,7 +19,7 @@ function formatDate(iso: string): string {
 
 function DifferenceCell({ difference }: { difference: number }) {
   if (difference === 0) {
-    return <span className="tabular-nums text-gray-400">0</span>;
+    return <span className="tabular-nums text-ink-400">0</span>;
   }
   return (
     <span
@@ -140,7 +140,7 @@ export default function Inventory() {
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-gray-900">Інвентаризація</h1>
+        <h1 className="text-xl font-semibold text-ink-900">Інвентаризація</h1>
         <button
           onClick={openForm}
           className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
@@ -150,11 +150,11 @@ export default function Inventory() {
       </div>
 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-lg font-semibold text-gray-900">Історія переобліків</h2>
+        <h2 className="text-lg font-semibold text-ink-900">Історія переобліків</h2>
 
         <div className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-gray-500">Товар</label>
+            <label className="mb-1 block text-xs font-medium text-ink-500">Товар</label>
             <input
               value={search}
               onChange={(e) => {
@@ -162,12 +162,12 @@ export default function Inventory() {
                 setPage(1);
               }}
               placeholder="Пошук за SKU або назвою..."
-              className="w-56 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className="w-56 rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-gray-500">Від</label>
+            <label className="mb-1 block text-xs font-medium text-ink-500">Від</label>
             <input
               type="date"
               value={from}
@@ -175,12 +175,12 @@ export default function Inventory() {
                 setFrom(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-gray-500">До</label>
+            <label className="mb-1 block text-xs font-medium text-ink-500">До</label>
             <input
               type="date"
               value={to}
@@ -188,7 +188,7 @@ export default function Inventory() {
                 setTo(e.target.value);
                 setPage(1);
               }}
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
             />
           </div>
         </div>
@@ -196,9 +196,9 @@ export default function Inventory() {
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-lg border border-ink-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+          <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
             <tr>
               <th className="px-4 py-3">Дата</th>
               <th className="px-4 py-3">Товар</th>
@@ -209,30 +209,30 @@ export default function Inventory() {
               <th className="px-4 py-3">Коригування</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-ink-200">
             {isLoading && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={7} className="px-4 py-6 text-center text-ink-400">
                   Завантаження...
                 </td>
               </tr>
             )}
             {!isLoading && checks.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={7} className="px-4 py-6 text-center text-ink-400">
                   Переобліків ще не було
                 </td>
               </tr>
             )}
             {checks.map((check) => (
-              <tr key={check.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3 whitespace-nowrap text-gray-600">{formatDate(check.created_at)}</td>
-                <td className="px-4 py-3 text-gray-900">
-                  <span className="font-mono text-xs text-gray-500">{check.product.sku}</span> {check.product.name}
+              <tr key={check.id} className="hover:bg-ink-50">
+                <td className="px-4 py-3 whitespace-nowrap text-ink-600">{formatDate(check.created_at)}</td>
+                <td className="px-4 py-3 text-ink-900">
+                  <span className="font-mono text-xs text-ink-500">{check.product.sku}</span> {check.product.name}
                 </td>
-                <td className="px-4 py-3 text-gray-600">{check.user.full_name}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-gray-600">{check.expected_qty}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-gray-900">{check.actual_qty}</td>
+                <td className="px-4 py-3 text-ink-600">{check.user.full_name}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-ink-600">{check.expected_qty}</td>
+                <td className="px-4 py-3 text-right tabular-nums text-ink-900">{check.actual_qty}</td>
                 <td className="px-4 py-3 text-right">
                   <DifferenceCell difference={check.difference} />
                 </td>
@@ -245,7 +245,7 @@ export default function Inventory() {
                       Накладна
                     </Link>
                   ) : (
-                    <span className="text-sm text-gray-400">не потрібне</span>
+                    <span className="text-sm text-ink-400">не потрібне</span>
                   )}
                 </td>
               </tr>
@@ -254,13 +254,13 @@ export default function Inventory() {
         </table>
       </div>
 
-      <div className="mt-4 flex items-center justify-between text-sm text-gray-500">
+      <div className="mt-4 flex items-center justify-between text-sm text-ink-500">
         <span>Усього: {total}</span>
         <div className="flex items-center gap-3">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={page <= 1}
-            className="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            className="rounded-md border border-ink-300 px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-40"
           >
             Назад
           </button>
@@ -270,7 +270,7 @@ export default function Inventory() {
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages}
-            className="rounded-md border border-gray-300 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            className="rounded-md border border-ink-300 px-3 py-1.5 font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-40"
           >
             Далі
           </button>
@@ -281,12 +281,12 @@ export default function Inventory() {
         <Modal title="Провести інвентаризацію" onClose={() => setIsFormOpen(false)}>
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Товар</label>
+              <label className="mb-1 block text-sm font-medium text-ink-700">Товар</label>
               <select
                 required
                 value={productId}
                 onChange={(e) => handleProductChange(e.target.value)}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               >
                 <option value="">— оберіть товар —</option>
                 {products.map((product) => (
@@ -299,14 +299,14 @@ export default function Inventory() {
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Очікується</label>
-                <div className="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-right text-sm tabular-nums text-gray-600">
+                <label className="mb-1 block text-sm font-medium text-ink-700">Очікується</label>
+                <div className="w-full rounded-md border border-ink-200 bg-ink-100 px-3 py-2 text-right text-sm tabular-nums text-ink-600">
                   {expectedQty ?? "—"}
                 </div>
               </div>
 
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Фактично</label>
+                <label className="mb-1 block text-sm font-medium text-ink-700">Фактично</label>
                 <input
                   required
                   type="number"
@@ -315,15 +315,15 @@ export default function Inventory() {
                   disabled={expectedQty === null}
                   value={actualQty}
                   onChange={(e) => setActualQty(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-right text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:bg-gray-50"
+                  className="w-full rounded-md border border-ink-300 px-3 py-2 text-right text-sm tabular-nums focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:bg-ink-100"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Різниця</label>
+                <label className="mb-1 block text-sm font-medium text-ink-700">Різниця</label>
                 <div className="flex h-[38px] items-center justify-end px-3 text-sm">
                   {difference === null ? (
-                    <span className="text-gray-400">—</span>
+                    <span className="text-ink-400">—</span>
                   ) : (
                     <DifferenceCell difference={difference} />
                   )}

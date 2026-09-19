@@ -126,7 +126,7 @@ export default function Users() {
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-gray-900">Користувачі</h1>
+        <h1 className="text-xl font-semibold text-ink-900">Користувачі</h1>
         <button
           onClick={openCreateModal}
           className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
@@ -140,12 +140,12 @@ export default function Users() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Пошук за іменем або email..."
-          className="w-64 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="w-64 rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         />
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value as Role | "")}
-          className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         >
           <option value="">Усі ролі</option>
           {Object.entries(roleLabels).map(([value, label]) => (
@@ -160,8 +160,8 @@ export default function Users() {
             onClick={() => setShowInactive((prev) => !prev)}
             className={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
               showInactive
-                ? "border-accent bg-indigo-50 text-accent"
-                : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+                ? "border-accent bg-teal-50 text-accent"
+                : "border-ink-300 bg-white text-ink-600 hover:bg-ink-50"
             }`}
           >
             {showInactive ? "Приховати деактивованих" : `Показати деактивованих (${inactiveCount})`}
@@ -171,9 +171,9 @@ export default function Users() {
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-lg border border-ink-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+          <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
             <tr>
               <th className="px-4 py-3">Ім'я</th>
               <th className="px-4 py-3">Email</th>
@@ -182,30 +182,30 @@ export default function Users() {
               <th className="px-4 py-3 text-right">Дії</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-ink-200">
             {isLoading && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={5} className="px-4 py-6 text-center text-ink-400">
                   Завантаження...
                 </td>
               </tr>
             )}
             {!isLoading && displayedUsers.length === 0 && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={5} className="px-4 py-6 text-center text-ink-400">
                   Користувачів не знайдено
                 </td>
               </tr>
             )}
             {displayedUsers.map((user) => (
-              <tr key={user.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3 text-gray-900">{user.full_name}</td>
-                <td className="px-4 py-3 text-gray-600">{user.email}</td>
-                <td className="px-4 py-3 text-gray-600">{roleLabels[user.role]}</td>
+              <tr key={user.id} className="hover:bg-ink-50">
+                <td className="px-4 py-3 text-ink-900">{user.full_name}</td>
+                <td className="px-4 py-3 text-ink-600">{user.email}</td>
+                <td className="px-4 py-3 text-ink-600">{roleLabels[user.role]}</td>
                 <td className="px-4 py-3">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                      user.is_active ? "bg-green-50 text-status-ok" : "bg-gray-100 text-gray-500"
+                      user.is_active ? "bg-green-50 text-status-ok" : "bg-ink-100 text-ink-500"
                     }`}
                   >
                     {user.is_active ? "Активний" : "Деактивований"}
@@ -220,7 +220,7 @@ export default function Users() {
                   </button>
                   <button
                     onClick={() => toggleActive(user)}
-                    className="text-sm font-medium text-gray-500 hover:text-gray-700"
+                    className="text-sm font-medium text-ink-500 hover:text-ink-700"
                   >
                     {user.is_active ? "Деактивувати" : "Активувати"}
                   </button>
@@ -235,45 +235,45 @@ export default function Users() {
         <Modal title={editingUser ? "Редагувати користувача" : "Новий користувач"} onClose={() => setIsModalOpen(false)}>
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Ім'я</label>
+              <label className="mb-1 block text-sm font-medium text-ink-700">Ім'я</label>
               <input
                 required
                 value={form.full_name}
                 onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Email</label>
+              <label className="mb-1 block text-sm font-medium text-ink-700">Email</label>
               <input
                 required
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">
-                Пароль {editingUser && <span className="text-gray-400">(залиште порожнім, щоб не змінювати)</span>}
+              <label className="mb-1 block text-sm font-medium text-ink-700">
+                Пароль {editingUser && <span className="text-ink-400">(залиште порожнім, щоб не змінювати)</span>}
               </label>
               <input
                 type="password"
                 required={!editingUser}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Роль</label>
+              <label className="mb-1 block text-sm font-medium text-ink-700">Роль</label>
               <select
                 value={form.role}
                 onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               >
                 {Object.entries(roleLabels).map(([value, label]) => (
                   <option key={value} value={value}>

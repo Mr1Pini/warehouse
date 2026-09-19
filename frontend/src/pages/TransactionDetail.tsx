@@ -9,8 +9,8 @@ import type { Transaction } from "../api/types";
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs font-medium uppercase text-gray-500">{label}</dt>
-      <dd className="mt-0.5 text-sm text-gray-900">{value}</dd>
+      <dt className="text-xs font-medium uppercase text-ink-500">{label}</dt>
+      <dd className="mt-0.5 text-sm text-ink-900">{value}</dd>
     </div>
   );
 }
@@ -49,7 +49,7 @@ export default function TransactionDetail() {
   }
 
   if (isLoading) {
-    return <p className="text-sm text-gray-400">Завантаження...</p>;
+    return <p className="text-sm text-ink-400">Завантаження...</p>;
   }
 
   if (error || !transaction) {
@@ -73,7 +73,7 @@ export default function TransactionDetail() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold text-gray-900">Накладна</h1>
+          <h1 className="text-xl font-semibold text-ink-900">Накладна</h1>
           <TransactionTypeBadge type={transaction.type} />
         </div>
 
@@ -88,7 +88,7 @@ export default function TransactionDetail() {
           <button
             onClick={() => handleExport("excel")}
             disabled={exporting !== null}
-            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            className="rounded-md border border-ink-300 bg-white px-4 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50 disabled:opacity-60"
           >
             {exporting === "excel" ? "Формування..." : "Завантажити Excel"}
           </button>
@@ -97,7 +97,7 @@ export default function TransactionDetail() {
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
-      <dl className="mb-6 grid grid-cols-2 gap-4 rounded-lg border border-gray-200 bg-white p-4 sm:grid-cols-4">
+      <dl className="mb-6 grid grid-cols-2 gap-4 rounded-lg border border-ink-200 bg-white p-4 sm:grid-cols-4">
         <DetailRow label="Дата" value={new Date(transaction.created_at).toLocaleString("uk-UA")} />
         <DetailRow label="Оформив" value={transaction.user.full_name} />
         {transaction.supplier && <DetailRow label="Постачальник" value={transaction.supplier.name} />}
@@ -120,9 +120,9 @@ export default function TransactionDetail() {
         <DetailRow label="Номер" value={transaction.id} />
       </dl>
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-lg border border-ink-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+          <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
             <tr>
               <th className="px-4 py-3">SKU</th>
               <th className="px-4 py-3">Товар</th>
@@ -133,40 +133,40 @@ export default function TransactionDetail() {
               <th className="px-4 py-3 text-right">Сума</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-ink-200">
             {transaction.items.map((item) => {
               const isShortDelivery =
                 item.ordered_quantity !== null && item.quantity < item.ordered_quantity;
               return (
                 <tr key={item.id}>
-                  <td className="px-4 py-3 font-mono text-xs text-gray-600">{item.product.sku}</td>
-                  <td className="px-4 py-3 text-gray-900">{item.product.name}</td>
-                  <td className="px-4 py-3 text-gray-600">{item.product.category}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-ink-600">{item.product.sku}</td>
+                  <td className="px-4 py-3 text-ink-900">{item.product.name}</td>
+                  <td className="px-4 py-3 text-ink-600">{item.product.category}</td>
                   {showOrdered && (
-                    <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                    <td className="px-4 py-3 text-right tabular-nums text-ink-600">
                       {item.ordered_quantity ?? "—"}
                     </td>
                   )}
                   <td
                     className={`px-4 py-3 text-right tabular-nums font-medium ${
-                      isShortDelivery ? "text-status-warning" : "text-gray-900"
+                      isShortDelivery ? "text-status-warning" : "text-ink-900"
                     }`}
                   >
                     {item.quantity}
                     {isShortDelivery && <span className="ml-1 text-xs font-normal">недопоставка</span>}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{item.price.toFixed(2)}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-900">{item.total.toFixed(2)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">{item.price.toFixed(2)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-900">{item.total.toFixed(2)}</td>
                 </tr>
               );
             })}
           </tbody>
-          <tfoot className="border-t border-gray-200 bg-gray-50">
+          <tfoot className="border-t border-ink-200 bg-ink-100">
             <tr>
-              <td colSpan={showOrdered ? 6 : 5} className="px-4 py-3 text-right text-sm font-medium text-gray-700">
+              <td colSpan={showOrdered ? 6 : 5} className="px-4 py-3 text-right text-sm font-medium text-ink-700">
                 Разом
               </td>
-              <td className="px-4 py-3 text-right tabular-nums text-sm font-semibold text-gray-900">
+              <td className="px-4 py-3 text-right tabular-nums text-sm font-semibold text-ink-900">
                 {transaction.total_amount.toFixed(2)}
               </td>
             </tr>

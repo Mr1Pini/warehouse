@@ -131,7 +131,7 @@ export default function Suppliers() {
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-semibold text-gray-900">Постачальники</h1>
+        <h1 className="text-xl font-semibold text-ink-900">Постачальники</h1>
         {canWrite && (
           <button
             onClick={openCreateModal}
@@ -147,12 +147,12 @@ export default function Suppliers() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Пошук за назвою..."
-          className="w-64 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="w-64 rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         />
         <select
           value={ratingFilter}
           onChange={(e) => setRatingFilter(e.target.value as RatingTier | "")}
-          className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         >
           <option value="">Усі рейтинги</option>
           {ratingFilterOptions.map((tier) => (
@@ -165,9 +165,9 @@ export default function Suppliers() {
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-lg border border-ink-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+          <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
             <tr>
               <th className="px-4 py-3">Назва</th>
               <th className="px-4 py-3">Створено</th>
@@ -175,25 +175,25 @@ export default function Suppliers() {
               <th className="px-4 py-3 text-right">Дії</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-ink-200">
             {isLoading && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={4} className="px-4 py-6 text-center text-ink-400">
                   Завантаження...
                 </td>
               </tr>
             )}
             {!isLoading && displayedSuppliers.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={4} className="px-4 py-6 text-center text-ink-400">
                   Постачальників не знайдено
                 </td>
               </tr>
             )}
             {displayedSuppliers.map((supplier) => (
-              <tr key={supplier.id} className="hover:bg-gray-50">
-                <td className="px-4 py-3 text-gray-900">{supplier.name}</td>
-                <td className="px-4 py-3 text-gray-600">{formatDate(supplier.created_at)}</td>
+              <tr key={supplier.id} className="hover:bg-ink-50">
+                <td className="px-4 py-3 text-ink-900">{supplier.name}</td>
+                <td className="px-4 py-3 text-ink-600">{formatDate(supplier.created_at)}</td>
                 <td className="px-4 py-3">
                   <SupplierRatingBadge rating={supplier.rating} />
                 </td>
@@ -231,20 +231,20 @@ export default function Suppliers() {
         <Modal title={viewingSupplier.name} onClose={() => setViewingSupplier(null)}>
           <dl className="space-y-3">
             <div>
-              <dt className="text-xs font-medium uppercase text-gray-500">Контактна інформація</dt>
-              <dd className="mt-0.5 whitespace-pre-wrap text-sm text-gray-900">
+              <dt className="text-xs font-medium uppercase text-ink-500">Контактна інформація</dt>
+              <dd className="mt-0.5 whitespace-pre-wrap text-sm text-ink-900">
                 {viewingSupplier.contact_info || "Не вказано"}
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium uppercase text-gray-500">Рейтинг виконання поставок</dt>
+              <dt className="text-xs font-medium uppercase text-ink-500">Рейтинг виконання поставок</dt>
               <dd className="mt-1">
                 <SupplierRatingBadge rating={viewingSupplier.rating} />
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-medium uppercase text-gray-500">Дата створення</dt>
-              <dd className="mt-0.5 text-sm text-gray-900">{formatDateTime(viewingSupplier.created_at)}</dd>
+              <dt className="text-xs font-medium uppercase text-ink-500">Дата створення</dt>
+              <dd className="mt-0.5 text-sm text-ink-900">{formatDateTime(viewingSupplier.created_at)}</dd>
             </div>
           </dl>
 
@@ -266,23 +266,23 @@ export default function Suppliers() {
         >
           <form onSubmit={handleSubmit} className="space-y-3">
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Назва</label>
+              <label className="mb-1 block text-sm font-medium text-ink-700">Назва</label>
               <input
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Контактна інформація</label>
+              <label className="mb-1 block text-sm font-medium text-ink-700">Контактна інформація</label>
               <textarea
                 value={form.contact_info}
                 onChange={(e) => setForm({ ...form, contact_info: e.target.value })}
                 placeholder="Телефон, email тощо"
                 rows={3}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>
 

@@ -57,7 +57,7 @@ export default function NotificationBell() {
           setIsOpen((open) => !open);
           if (!isOpen) load();
         }}
-        className="relative rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+        className="relative rounded-md p-2 text-ink-500 hover:bg-ink-50 hover:text-ink-700"
         aria-label={`Сповіщення${unreadCount > 0 ? `, непрочитаних: ${unreadCount}` : ""}`}
       >
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
@@ -76,18 +76,18 @@ export default function NotificationBell() {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-gray-200 bg-white shadow-lg">
-          <div className="border-b border-gray-100 px-4 py-2 text-xs font-medium uppercase text-gray-500">
+        <div className="absolute right-0 z-50 mt-2 w-80 rounded-lg border border-ink-200 bg-white shadow-lg">
+          <div className="border-b border-ink-200 px-4 py-2 text-xs font-medium uppercase text-ink-500">
             Непрочитані сповіщення
           </div>
 
           {items.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-gray-400">Немає нових сповіщень</p>
+            <p className="px-4 py-6 text-center text-sm text-ink-400">Немає нових сповіщень</p>
           ) : (
-            <ul className="divide-y divide-gray-100">
+            <ul className="divide-y divide-ink-200">
               {items.map((item) => (
                 <li key={item.id} className="px-4 py-3">
-                  <p className="text-sm text-gray-900">{item.message}</p>
+                  <p className="text-sm text-ink-900">{item.message}</p>
                   <button
                     onClick={() => handleRead(item.id)}
                     className="mt-1 text-xs font-medium text-accent hover:text-accent-hover"
@@ -102,7 +102,7 @@ export default function NotificationBell() {
           <Link
             to="/notifications"
             onClick={() => setIsOpen(false)}
-            className="block border-t border-gray-100 px-4 py-2 text-center text-sm font-medium text-accent hover:bg-gray-50"
+            className="block border-t border-ink-200 px-4 py-2 text-center text-sm font-medium text-accent hover:bg-ink-50"
           >
             Усі сповіщення
           </Link>

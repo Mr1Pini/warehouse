@@ -3,7 +3,7 @@ import { useAuth } from "../context/AuthContext";
 import type { Role } from "../context/AuthContext";
 
 // Лінійні іконки в одному стилі: 20×20, штрих 1.7, без заливки —
-// щоб вони лишались тихим орієнтиром, а не декором (розділ 8).
+// щоб лишались тихим орієнтиром, а не декором (розділ 8).
 const icons = {
   dashboard: "M4 13h7V4H4zM13 8h7V4h-7zM13 20h7v-9h-7zM4 20h7v-5H4z",
   products: "M21 8l-9-5-9 5 9 5zM3 8v8l9 5 9-5V8M12 13v8",
@@ -34,12 +34,12 @@ export default function Sidebar() {
   const visibleItems = menuItems.filter((item) => !item.allowed || (user && item.allowed.includes(user.role)));
 
   return (
-    <aside className="flex h-screen w-60 shrink-0 flex-col border-r border-gray-200 bg-white">
-      <div className="flex items-center gap-2 px-4 py-5">
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-sm font-bold text-white">
+    <aside className="flex h-screen w-60 shrink-0 flex-col bg-sidebar">
+      <div className="flex items-center gap-2.5 px-4 py-5">
+        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-sidebar-accent text-sm font-bold text-sidebar">
           W
         </span>
-        <span className="text-base font-semibold text-gray-900">Warehouse</span>
+        <span className="text-base font-semibold text-sidebar-text">Warehouse</span>
       </div>
 
       <nav className="flex-1 space-y-0.5 px-2">
@@ -50,7 +50,9 @@ export default function Sidebar() {
             end={item.to === "/"}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                isActive ? "bg-accent text-white" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+                isActive
+                  ? "bg-sidebar-active text-sidebar-accent"
+                  : "text-sidebar-muted hover:bg-sidebar-active/60 hover:text-sidebar-text"
               }`
             }
           >
@@ -73,7 +75,9 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      <div className="px-4 py-4 text-xs text-gray-400">Система складського обліку</div>
+      <div className="border-t border-white/10 px-4 py-4 text-xs text-sidebar-muted">
+        Система складського обліку
+      </div>
     </aside>
   );
 }

@@ -23,10 +23,10 @@ function money(value: number): string {
 
 function Panel({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-white shadow-sm">
-      <div className="border-b border-gray-100 px-4 py-3">
-        <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
-        {subtitle && <p className="mt-0.5 text-xs text-gray-500">{subtitle}</p>}
+    <section className="rounded-lg border border-ink-200 bg-white shadow-sm">
+      <div className="border-b border-ink-200 px-4 py-3">
+        <h2 className="text-sm font-semibold text-ink-900">{title}</h2>
+        {subtitle && <p className="mt-0.5 text-xs text-ink-500">{subtitle}</p>}
       </div>
       {children}
     </section>
@@ -69,7 +69,7 @@ export default function Analytics() {
   }, [groupBy, staleDays]);
 
   if (isLoading && !trend) {
-    return <p className="text-sm text-gray-400">Завантаження...</p>;
+    return <p className="text-sm text-ink-400">Завантаження...</p>;
   }
 
   if (error) {
@@ -78,7 +78,7 @@ export default function Analytics() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold text-gray-900">Аналітика</h1>
+      <h1 className="text-xl font-semibold text-ink-900">Аналітика</h1>
 
       <Panel
         title="Динаміка продажів"
@@ -91,7 +91,7 @@ export default function Analytics() {
                 key={value}
                 onClick={() => setGroupBy(value)}
                 className={`rounded-md px-3 py-1 text-xs font-medium ${
-                  groupBy === value ? "bg-accent text-white" : "text-gray-500 hover:bg-gray-100"
+                  groupBy === value ? "bg-accent text-white" : "text-ink-500 hover:bg-ink-50"
                 }`}
               >
                 {value === "day" ? "По днях" : "По тижнях"}
@@ -122,28 +122,28 @@ export default function Analytics() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Топ товарів за оборотом">
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
               <tr>
                 <th className="px-4 py-3">Товар</th>
                 <th className="px-4 py-3 text-right">Продано</th>
                 <th className="px-4 py-3 text-right">Оборот</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-ink-200">
               {topProducts.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={3} className="px-4 py-6 text-center text-ink-400">
                     Продажів ще не було
                   </td>
                 </tr>
               )}
               {topProducts.map((product) => (
                 <tr key={product.id}>
-                  <td className="px-4 py-3 text-gray-900">
-                    <span className="font-mono text-xs text-gray-500">{product.sku}</span> {product.name}
+                  <td className="px-4 py-3 text-ink-900">
+                    <span className="font-mono text-xs text-ink-500">{product.sku}</span> {product.name}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{product.units_sold}</td>
-                  <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900">
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">{product.units_sold}</td>
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-ink-900">
                     {money(product.revenue)}
                   </td>
                 </tr>
@@ -154,28 +154,28 @@ export default function Analytics() {
 
         <Panel title="Рейтинг постачальників" subtitle="Відсоток виконання поставок">
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
               <tr>
                 <th className="px-4 py-3">Постачальник</th>
                 <th className="px-4 py-3 text-right">Поставок</th>
                 <th className="px-4 py-3 text-right">Рейтинг</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-ink-200">
               {suppliers.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={3} className="px-4 py-6 text-center text-ink-400">
                     Постачальників ще немає
                   </td>
                 </tr>
               )}
               {suppliers.map((supplier) => (
                 <tr key={supplier.id}>
-                  <td className="px-4 py-3 text-gray-900">{supplier.name}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{supplier.deliveries}</td>
-                  <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900">
+                  <td className="px-4 py-3 text-ink-900">{supplier.name}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">{supplier.deliveries}</td>
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-ink-900">
                     {supplier.rating === null ? (
-                      <span className="text-gray-400">—</span>
+                      <span className="text-ink-400">—</span>
                     ) : (
                       `${supplier.rating.toFixed(1)}%`
                     )}
@@ -188,7 +188,7 @@ export default function Analytics() {
 
         <Panel title="Маржа по категоріях">
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
               <tr>
                 <th className="px-4 py-3">Категорія</th>
                 <th className="px-4 py-3 text-right">Позицій</th>
@@ -196,22 +196,22 @@ export default function Analytics() {
                 <th className="px-4 py-3 text-right">Націнка</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-ink-200">
               {categories.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={4} className="px-4 py-6 text-center text-ink-400">
                     Товарів ще немає
                   </td>
                 </tr>
               )}
               {categories.map((category) => (
                 <tr key={category.category}>
-                  <td className="px-4 py-3 text-gray-900">{category.category}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{category.products}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 text-ink-900">{category.category}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">{category.products}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">
                     {money(category.avg_margin)}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900">
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-ink-900">
                     {category.avg_margin_percent.toFixed(1)}%
                   </td>
                 </tr>
@@ -227,7 +227,7 @@ export default function Analytics() {
                 key={days}
                 onClick={() => setStaleDays(days)}
                 className={`rounded-md px-3 py-1 text-xs font-medium ${
-                  staleDays === days ? "bg-accent text-white" : "text-gray-500 hover:bg-gray-100"
+                  staleDays === days ? "bg-accent text-white" : "text-ink-500 hover:bg-ink-50"
                 }`}
               >
                 {days} дн.
@@ -235,7 +235,7 @@ export default function Analytics() {
             ))}
           </div>
           <table className="mt-2 w-full text-sm">
-            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
               <tr>
                 <th className="px-4 py-3">Товар</th>
                 <th className="px-4 py-3 text-right">Залишок</th>
@@ -243,24 +243,24 @@ export default function Analytics() {
                 <th className="px-4 py-3 text-right">Без продажу</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-ink-200">
               {(!stale || stale.items.length === 0) && (
                 <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
+                  <td colSpan={4} className="px-4 py-6 text-center text-ink-400">
                     Увесь асортимент рухається
                   </td>
                 </tr>
               )}
               {stale?.items.map((product) => (
                 <tr key={product.id}>
-                  <td className="px-4 py-3 text-gray-900">
-                    <span className="font-mono text-xs text-gray-500">{product.sku}</span> {product.name}
+                  <td className="px-4 py-3 text-ink-900">
+                    <span className="font-mono text-xs text-ink-500">{product.sku}</span> {product.name}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{product.quantity}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">{product.quantity}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">
                     {money(product.stock_value)}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">
                     {product.days_without_sale === null ? "жодного" : `${product.days_without_sale} дн.`}
                   </td>
                 </tr>

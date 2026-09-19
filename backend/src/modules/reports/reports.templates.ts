@@ -49,36 +49,36 @@ function layout(title: string, body: string): string {
     padding: 32px 36px;
     font-family: Inter, ui-sans-serif, system-ui, "Segoe UI", sans-serif;
     font-size: 12px;
-    color: #111827;
+    color: #0F2A21;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .doc-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
   .doc-title { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
-  .doc-subtitle { font-size: 12px; color: #6B7280; margin: 0; }
-  .brand { font-size: 13px; font-weight: 600; color: #4F46E5; }
+  .doc-subtitle { font-size: 12px; color: #4C6558; margin: 0; }
+  .brand { font-size: 13px; font-weight: 600; color: #0F766E; }
   .badge {
     display: inline-block; padding: 3px 10px; border-radius: 999px;
-    font-size: 11px; font-weight: 600; background: #EEF2FF; color: #4F46E5;
+    font-size: 11px; font-weight: 600; background: #F0FDFA; color: #0F766E;
   }
   .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px;
-          padding: 14px 16px; border: 1px solid #E5E7EB; border-radius: 8px; background: #F9FAFB; }
-  .meta dt { font-size: 10px; text-transform: uppercase; letter-spacing: .03em; color: #6B7280; margin: 0 0 3px; }
-  .meta dd { font-size: 12px; margin: 0; color: #111827; }
+          padding: 14px 16px; border: 1px solid #DCEAE3; border-radius: 8px; background: #F7FAF8; }
+  .meta dt { font-size: 10px; text-transform: uppercase; letter-spacing: .03em; color: #4C6558; margin: 0 0 3px; }
+  .meta dd { font-size: 12px; margin: 0; color: #0F2A21; }
   table { width: 100%; border-collapse: collapse; }
   thead th {
     text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .03em;
-    color: #6B7280; font-weight: 600; padding: 8px 10px; border-bottom: 1px solid #E5E7EB; background: #F9FAFB;
+    color: #4C6558; font-weight: 600; padding: 8px 10px; border-bottom: 1px solid #DCEAE3; background: #EEF4F0;
   }
-  tbody td { padding: 8px 10px; border-bottom: 1px solid #F3F4F6; }
-  tbody tr:last-child td { border-bottom: 1px solid #E5E7EB; }
+  tbody td { padding: 8px 10px; border-bottom: 1px solid #EEF4F0; }
+  tbody tr:last-child td { border-bottom: 1px solid #DCEAE3; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .sku { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #6B7280; }
+  .sku { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #4C6558; }
   tfoot td { padding: 10px; font-weight: 600; }
   .danger { color: #DC2626; font-weight: 600; }
   .warning { color: #D97706; font-weight: 600; }
-  .muted { color: #6B7280; }
-  .footnote { margin-top: 24px; font-size: 10px; color: #9CA3AF; }
+  .muted { color: #4C6558; }
+  .footnote { margin-top: 24px; font-size: 10px; color: #93AC9E; }
 </style>
 </head>
 <body>

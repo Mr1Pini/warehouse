@@ -187,7 +187,7 @@ export default function Products() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-gray-900">Товари</h1>
+        <h1 className="text-xl font-semibold text-ink-900">Товари</h1>
         {canWrite && (
           <button
             onClick={openCreateModal}
@@ -203,12 +203,12 @@ export default function Products() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Пошук за назвою або SKU..."
-          className="w-64 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="w-64 rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         />
         <select
           value={category}
           onChange={(e) => setCategory(e.target.value)}
-          className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className="rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
         >
           <option value="">Усі категорії</option>
           {categoryOptions.map((c) => (
@@ -223,8 +223,8 @@ export default function Products() {
             onClick={() => setShowInactive((prev) => !prev)}
             className={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
               showInactive
-                ? "border-accent bg-indigo-50 text-accent"
-                : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+                ? "border-accent bg-teal-50 text-accent"
+                : "border-ink-300 bg-white text-ink-600 hover:bg-ink-50"
             }`}
           >
             {showInactive ? "Приховати деактивовані" : `Показати деактивовані (${inactiveCount})`}
@@ -234,9 +234,9 @@ export default function Products() {
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-lg border border-ink-200 bg-white shadow-sm">
         <table className="w-full text-sm">
-          <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
+          <thead className="border-b border-ink-200 bg-ink-100 text-left text-xs font-medium uppercase text-ink-500">
             <tr>
               <th className="px-4 py-3">SKU</th>
               <th className="px-4 py-3">Назва</th>
@@ -248,7 +248,7 @@ export default function Products() {
               <th className="px-4 py-3">
                 <button
                   onClick={toggleStatusSort}
-                  className="flex items-center gap-1 text-xs font-medium uppercase text-gray-500 hover:text-gray-700"
+                  className="flex items-center gap-1 text-xs font-medium uppercase text-ink-500 hover:text-ink-700"
                   title="Сортувати за статусом"
                 >
                   Статус
@@ -261,7 +261,7 @@ export default function Products() {
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    className={statusSort ? "text-accent" : "text-gray-300"}
+                    className={statusSort ? "text-accent" : "text-ink-400"}
                   >
                     {statusSort === "asc" ? <path d="m6 15 6-6 6 6" /> : statusSort === "desc" ? <path d="m6 9 6 6 6-6" /> : <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />}
                   </svg>
@@ -270,17 +270,17 @@ export default function Products() {
               {canWrite && <th className="px-4 py-3 text-right">Дії</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">
+          <tbody className="divide-y divide-ink-200">
             {isLoading && (
               <tr>
-                <td colSpan={canWrite ? 9 : 8} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={canWrite ? 9 : 8} className="px-4 py-6 text-center text-ink-400">
                   Завантаження...
                 </td>
               </tr>
             )}
             {!isLoading && displayedProducts.length === 0 && (
               <tr>
-                <td colSpan={canWrite ? 9 : 8} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={canWrite ? 9 : 8} className="px-4 py-6 text-center text-ink-400">
                   Товарів не знайдено
                 </td>
               </tr>
@@ -290,15 +290,15 @@ export default function Products() {
               return (
                 <tr
                   key={product.id}
-                  className={`hover:bg-gray-50 ${!product.is_active ? "opacity-50" : ""}`}
+                  className={`hover:bg-ink-50 ${!product.is_active ? "opacity-50" : ""}`}
                 >
-                  <td className="px-4 py-3 font-mono text-xs text-gray-600">{product.sku}</td>
-                  <td className="px-4 py-3 text-gray-900">{product.name}</td>
-                  <td className="px-4 py-3 text-gray-600">{product.category}</td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 font-mono text-xs text-ink-600">{product.sku}</td>
+                  <td className="px-4 py-3 text-ink-900">{product.name}</td>
+                  <td className="px-4 py-3 text-ink-600">{product.category}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">
                     {product.purchase_price.toFixed(2)}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-600">
                     {product.selling_price.toFixed(2)}
                   </td>
                   <td
@@ -307,12 +307,12 @@ export default function Products() {
                         ? "text-status-danger"
                         : status === "warning"
                           ? "text-status-warning"
-                          : "text-gray-900"
+                          : "text-ink-900"
                     }`}
                   >
                     {product.quantity}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums text-gray-500">{product.min_threshold}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-ink-500">{product.min_threshold}</td>
                   <td className="px-4 py-3">
                     <DeficitBadge quantity={product.quantity} minThreshold={product.min_threshold} />
                   </td>
@@ -326,7 +326,7 @@ export default function Products() {
                       </button>
                       <button
                         onClick={() => toggleActive(product)}
-                        className="text-sm font-medium text-gray-500 hover:text-gray-700"
+                        className="text-sm font-medium text-ink-500 hover:text-ink-700"
                       >
                         {product.is_active ? "Деактивувати" : "Активувати"}
                       </button>
@@ -344,38 +344,38 @@ export default function Products() {
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">SKU</label>
+                <label className="mb-1 block text-sm font-medium text-ink-700">SKU</label>
                 <input
                   required
                   value={form.sku}
                   onChange={(e) => setForm({ ...form, sku: e.target.value })}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Категорія</label>
+                <label className="mb-1 block text-sm font-medium text-ink-700">Категорія</label>
                 <input
                   required
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-gray-700">Назва</label>
+              <label className="mb-1 block text-sm font-medium text-ink-700">Назва</label>
               <input
                 required
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Закупівельна ціна</label>
+                <label className="mb-1 block text-sm font-medium text-ink-700">Закупівельна ціна</label>
                 <input
                   required
                   type="number"
@@ -383,12 +383,12 @@ export default function Products() {
                   min="0.01"
                   value={form.purchase_price}
                   onChange={(e) => handlePurchasePriceChange(e.target.value)}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Ціна продажу <span className="text-gray-400">(×{MARKUP})</span>
+                <label className="mb-1 block text-sm font-medium text-ink-700">
+                  Ціна продажу <span className="text-ink-400">(×{MARKUP})</span>
                 </label>
                 <input
                   required
@@ -400,14 +400,14 @@ export default function Products() {
                     setSellingPriceTouched(true);
                     setForm({ ...form, selling_price: e.target.value });
                   }}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Поріг дефіциту</label>
+                <label className="mb-1 block text-sm font-medium text-ink-700">Поріг дефіциту</label>
                 <input
                   required
                   type="number"
@@ -415,15 +415,15 @@ export default function Products() {
                   min="0"
                   value={form.min_threshold}
                   onChange={(e) => setForm({ ...form, min_threshold: e.target.value })}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">Постачальник</label>
+                <label className="mb-1 block text-sm font-medium text-ink-700">Постачальник</label>
                 <select
                   value={form.supplier_id}
                   onChange={(e) => setForm({ ...form, supplier_id: e.target.value })}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                  className="w-full rounded-md border border-ink-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
                 >
                   <option value="">— без постачальника —</option>
                   {suppliers.map((s) => (
