@@ -1,15 +1,10 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import TransactionForm from "../components/TransactionForm";
 import TransactionTypeBadge, { transactionTypeLabels } from "../components/TransactionTypeBadge";
 import { extractErrorMessage } from "../api/errors";
 import { fetchTransactions } from "../api/transactions";
-import { fetchProducts } from "../api/products";
-import { fetchSuppliers } from "../api/suppliers";
-import type { Product, Supplier, Transaction } from "../api/types";
-
-type FormType = "INCOMING" | "OUTGOING" | "WRITE_OFF";
+import type { Transaction } from "../api/types";
 
 function IncomingIcon() {
   return (
@@ -101,10 +96,6 @@ export default function Transactions() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
-  const [products, setProducts] = useState<Product[]>([]);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [openForm, setOpenForm] = useState<FormType | null>(null);
-
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -133,52 +124,14 @@ export default function Transactions() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, typeFilter, from, to]);
 
-  // Довідники для форм: актуальні залишки й ціни підтягуються при кожному відкритті сторінки
-  async function loadReferences() {
-    const [productList, supplierList] = await Promise.all([fetchProducts(), fetchSuppliers()]);
-    setProducts(productList);
-    setSuppliers(supplierList);
-  }
-
-  useEffect(() => {
-    loadReferences().catch(() => {});
-  }, []);
-
   function changeFilter(setter: (value: string) => void, value: string) {
     setter(value);
     setPage(1);
   }
 
-  async function handleSaved() {
-    setOpenForm(null);
-    await Promise.all([loadTransactions(), loadReferences()]);
-  }
-
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-gray-900">Операції</h1>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setOpenForm("INCOMING")}
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
-          >
-            Прихід
-          </button>
-          <button
-            onClick={() => setOpenForm("OUTGOING")}
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
-          >
-            Продаж
-          </button>
-          <button
-            onClick={() => setOpenForm("WRITE_OFF")}
-            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            Списання
-          </button>
-        </div>
-      </div>
+      <h1 className="mb-4 text-xl font-semibold text-gray-900">Операції</h1>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         {typeNavCards.map((card) => (
@@ -326,16 +279,6 @@ export default function Transactions() {
           </button>
         </div>
       </div>
-
-      {openForm && (
-        <TransactionForm
-          type={openForm}
-          products={products}
-          suppliers={suppliers}
-          onClose={() => setOpenForm(null)}
-          onSaved={handleSaved}
-        />
-      )}
     </div>
   );
 }
