@@ -10,7 +10,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "prisma:generate": "prisma generate",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {
