@@ -101,11 +101,11 @@ export default function Analytics() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Топ товарів за оборотом">
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-100 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
               <tr>
-                <th className="px-4 py-2">Товар</th>
-                <th className="px-4 py-2 text-right">Продано</th>
-                <th className="px-4 py-2 text-right">Оборот</th>
+                <th className="px-4 py-3">Товар</th>
+                <th className="px-4 py-3 text-right">Продано</th>
+                <th className="px-4 py-3 text-right">Оборот</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -118,11 +118,11 @@ export default function Analytics() {
               )}
               {topProducts.map((product) => (
                 <tr key={product.id}>
-                  <td className="px-4 py-2 text-gray-900">
+                  <td className="px-4 py-3 text-gray-900">
                     <span className="font-mono text-xs text-gray-500">{product.sku}</span> {product.name}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums text-gray-600">{product.units_sold}</td>
-                  <td className="px-4 py-2 text-right tabular-nums font-medium text-gray-900">
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{product.units_sold}</td>
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900">
                     {money(product.revenue)}
                   </td>
                 </tr>
@@ -133,11 +133,11 @@ export default function Analytics() {
 
         <Panel title="Рейтинг постачальників" subtitle="Відсоток виконання поставок">
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-100 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
               <tr>
-                <th className="px-4 py-2">Постачальник</th>
-                <th className="px-4 py-2 text-right">Поставок</th>
-                <th className="px-4 py-2 text-right">Рейтинг</th>
+                <th className="px-4 py-3">Постачальник</th>
+                <th className="px-4 py-3 text-right">Поставок</th>
+                <th className="px-4 py-3 text-right">Рейтинг</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -150,9 +150,9 @@ export default function Analytics() {
               )}
               {suppliers.map((supplier) => (
                 <tr key={supplier.id}>
-                  <td className="px-4 py-2 text-gray-900">{supplier.name}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-gray-600">{supplier.deliveries}</td>
-                  <td className="px-4 py-2 text-right tabular-nums font-medium text-gray-900">
+                  <td className="px-4 py-3 text-gray-900">{supplier.name}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{supplier.deliveries}</td>
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900">
                     {supplier.rating === null ? (
                       <span className="text-gray-400">—</span>
                     ) : (
@@ -167,12 +167,12 @@ export default function Analytics() {
 
         <Panel title="Маржа по категоріях">
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-100 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
               <tr>
-                <th className="px-4 py-2">Категорія</th>
-                <th className="px-4 py-2 text-right">Позицій</th>
-                <th className="px-4 py-2 text-right">Сер. маржа</th>
-                <th className="px-4 py-2 text-right">Націнка</th>
+                <th className="px-4 py-3">Категорія</th>
+                <th className="px-4 py-3 text-right">Позицій</th>
+                <th className="px-4 py-3 text-right">Сер. маржа</th>
+                <th className="px-4 py-3 text-right">Націнка</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -185,12 +185,12 @@ export default function Analytics() {
               )}
               {categories.map((category) => (
                 <tr key={category.category}>
-                  <td className="px-4 py-2 text-gray-900">{category.category}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-gray-600">{category.products}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 text-gray-900">{category.category}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{category.products}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
                     {money(category.avg_margin)}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums font-medium text-gray-900">
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900">
                     {category.avg_margin_percent.toFixed(1)}%
                   </td>
                 </tr>
@@ -214,12 +214,12 @@ export default function Analytics() {
             ))}
           </div>
           <table className="mt-2 w-full text-sm">
-            <thead className="border-b border-gray-100 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
               <tr>
-                <th className="px-4 py-2">Товар</th>
-                <th className="px-4 py-2 text-right">Залишок</th>
-                <th className="px-4 py-2 text-right">Заморожено</th>
-                <th className="px-4 py-2 text-right">Без продажу</th>
+                <th className="px-4 py-3">Товар</th>
+                <th className="px-4 py-3 text-right">Залишок</th>
+                <th className="px-4 py-3 text-right">Заморожено</th>
+                <th className="px-4 py-3 text-right">Без продажу</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -232,14 +232,14 @@ export default function Analytics() {
               )}
               {stale?.items.map((product) => (
                 <tr key={product.id}>
-                  <td className="px-4 py-2 text-gray-900">
+                  <td className="px-4 py-3 text-gray-900">
                     <span className="font-mono text-xs text-gray-500">{product.sku}</span> {product.name}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums text-gray-600">{product.quantity}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">{product.quantity}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
                     {money(product.stock_value)}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums text-gray-600">
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-600">
                     {product.days_without_sale === null ? "жодного" : `${product.days_without_sale} дн.`}
                   </td>
                 </tr>

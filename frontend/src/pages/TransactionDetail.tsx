@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import TransactionTypeBadge from "../components/TransactionTypeBadge";
 import { extractErrorMessage } from "../api/errors";
+import { downloadFile } from "../api/download";
 import { fetchTransaction } from "../api/transactions";
 import type { Transaction } from "../api/types";
 
@@ -19,6 +20,7 @@ export default function TransactionDetail() {
   const [transaction, setTransaction] = useState<Transaction | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<"pdf" | "excel" | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -28,6 +30,23 @@ export default function TransactionDetail() {
       .catch((err) => setError(extractErrorMessage(err, "Не вдалося завантажити накладну")))
       .finally(() => setIsLoading(false));
   }, [id]);
+
+  async function handleExport(format: "pdf" | "excel") {
+    if (!id) return;
+    setExporting(format);
+    setError(null);
+    try {
+      await downloadFile(
+        `/transactions/${id}/export`,
+        { format },
+        `invoice-${id.slice(0, 8)}.${format === "pdf" ? "pdf" : "xlsx"}`,
+      );
+    } catch (err) {
+      setError(extractErrorMessage(err, "Не вдалося сформувати файл"));
+    } finally {
+      setExporting(null);
+    }
+  }
 
   if (isLoading) {
     return <p className="text-sm text-gray-400">Завантаження...</p>;
@@ -52,10 +71,31 @@ export default function TransactionDetail() {
         ← До списку операцій
       </Link>
 
-      <div className="mb-4 flex items-center gap-3">
-        <h1 className="text-xl font-semibold text-gray-900">Накладна</h1>
-        <TransactionTypeBadge type={transaction.type} />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-semibold text-gray-900">Накладна</h1>
+          <TransactionTypeBadge type={transaction.type} />
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            onClick={() => handleExport("pdf")}
+            disabled={exporting !== null}
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+          >
+            {exporting === "pdf" ? "Формування..." : "Завантажити PDF"}
+          </button>
+          <button
+            onClick={() => handleExport("excel")}
+            disabled={exporting !== null}
+            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+          >
+            {exporting === "excel" ? "Формування..." : "Завантажити Excel"}
+          </button>
+        </div>
       </div>
+
+      {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
       <dl className="mb-6 grid grid-cols-2 gap-4 rounded-lg border border-gray-200 bg-white p-4 sm:grid-cols-4">
         <DetailRow label="Дата" value={new Date(transaction.created_at).toLocaleString("uk-UA")} />

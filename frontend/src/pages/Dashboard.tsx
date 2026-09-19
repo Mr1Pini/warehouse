@@ -121,25 +121,25 @@ export default function Dashboard() {
             <h2 className="text-sm font-semibold text-gray-900">Позиції, що потребують поповнення</h2>
           </div>
           <table className="w-full text-sm">
-            <thead className="border-b border-gray-100 text-left text-xs font-medium uppercase text-gray-500">
+            <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
               <tr>
-                <th className="px-4 py-2">Товар</th>
-                <th className="px-4 py-2">Категорія</th>
-                <th className="px-4 py-2 text-right">Залишок</th>
-                <th className="px-4 py-2 text-right">Поріг</th>
+                <th className="px-4 py-3">Товар</th>
+                <th className="px-4 py-3">Категорія</th>
+                <th className="px-4 py-3 text-right">Залишок</th>
+                <th className="px-4 py-3 text-right">Поріг</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {deficitProducts.map((product) => (
                 <tr key={product.id}>
-                  <td className="px-4 py-2 text-gray-900">
+                  <td className="px-4 py-3 text-gray-900">
                     <span className="font-mono text-xs text-gray-500">{product.sku}</span> {product.name}
                   </td>
-                  <td className="px-4 py-2 text-gray-600">{product.category}</td>
-                  <td className="px-4 py-2 text-right tabular-nums font-medium text-status-danger">
+                  <td className="px-4 py-3 text-gray-600">{product.category}</td>
+                  <td className="px-4 py-3 text-right tabular-nums font-medium text-status-danger">
                     {product.quantity}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums text-gray-500">{product.min_threshold}</td>
+                  <td className="px-4 py-3 text-right tabular-nums text-gray-500">{product.min_threshold}</td>
                 </tr>
               ))}
             </tbody>

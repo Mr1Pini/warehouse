@@ -12,6 +12,7 @@ import Inventory from "./pages/Inventory";
 import Analytics from "./pages/Analytics";
 import Notifications from "./pages/Notifications";
 import Users from "./pages/Users";
+import Reports from "./pages/Reports";
 
 export const router = createBrowserRouter([
   { path: "/login", element: <Login /> },
@@ -36,6 +37,14 @@ export const router = createBrowserRouter([
             ),
           },
           { path: "/notifications", element: <Notifications /> },
+          {
+            path: "/reports",
+            element: (
+              <RoleGuard allowed={["ADMIN", "MANAGER"]}>
+                <Reports />
+              </RoleGuard>
+            ),
+          },
           {
             path: "/users",
             element: (

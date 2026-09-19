@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import Modal from "../components/Modal";
+import DeficitBadge, { stockStatus } from "../components/DeficitBadge";
 import { extractErrorMessage } from "../api/errors";
 import { createProduct, fetchProducts, updateProduct } from "../api/products";
 import { fetchSuppliers } from "../api/suppliers";
@@ -201,32 +202,31 @@ export default function Products() {
               <th className="px-4 py-3 text-right">Продаж</th>
               <th className="px-4 py-3 text-right">Залишок</th>
               <th className="px-4 py-3 text-right">Поріг</th>
+              <th className="px-4 py-3">Статус</th>
               {canWrite && <th className="px-4 py-3 text-right">Дії</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {isLoading && (
               <tr>
-                <td colSpan={canWrite ? 8 : 7} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={canWrite ? 9 : 8} className="px-4 py-6 text-center text-gray-400">
                   Завантаження...
                 </td>
               </tr>
             )}
             {!isLoading && products.length === 0 && (
               <tr>
-                <td colSpan={canWrite ? 8 : 7} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={canWrite ? 9 : 8} className="px-4 py-6 text-center text-gray-400">
                   Товарів не знайдено
                 </td>
               </tr>
             )}
             {products.map((product) => {
-              const isDeficit = product.quantity <= product.min_threshold;
+              const status = stockStatus(product.quantity, product.min_threshold);
               return (
                 <tr
                   key={product.id}
-                  className={`hover:bg-gray-50 ${isDeficit ? "bg-red-50" : ""} ${
-                    !product.is_active ? "opacity-50" : ""
-                  }`}
+                  className={`hover:bg-gray-50 ${!product.is_active ? "opacity-50" : ""}`}
                 >
                   <td className="px-4 py-3 font-mono text-xs text-gray-600">{product.sku}</td>
                   <td className="px-4 py-3 text-gray-900">{product.name}</td>
@@ -239,12 +239,19 @@ export default function Products() {
                   </td>
                   <td
                     className={`px-4 py-3 text-right tabular-nums font-medium ${
-                      isDeficit ? "text-status-danger" : "text-gray-900"
+                      status === "danger"
+                        ? "text-status-danger"
+                        : status === "warning"
+                          ? "text-status-warning"
+                          : "text-gray-900"
                     }`}
                   >
                     {product.quantity}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums text-gray-500">{product.min_threshold}</td>
+                  <td className="px-4 py-3">
+                    <DeficitBadge quantity={product.quantity} minThreshold={product.min_threshold} />
+                  </td>
                   {canWrite && (
                     <td className="px-4 py-3 text-right">
                       <button

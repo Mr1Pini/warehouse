@@ -14,6 +14,7 @@ import {
   getTransactionHandler,
   listTransactionsHandler,
 } from "./transactions.controller";
+import { exportInvoiceHandler } from "../reports/reports.controller";
 
 const router = Router();
 
@@ -27,5 +28,6 @@ router.post("/incoming", allRoles, validate(createIncomingSchema), createIncomin
 router.post("/outgoing", allRoles, validate(createOutgoingSchema), createOutgoingHandler);
 router.post("/write-off", allRoles, validate(createWriteOffSchema), createWriteOffHandler);
 router.get("/:id", getTransactionHandler);
+router.get("/:id/export", exportInvoiceHandler);
 
 export default router;
