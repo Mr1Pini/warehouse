@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { fetchNotifications, markNotificationRead } from "../api/notifications";
 import type { Notification } from "../api/types";
 
@@ -8,6 +8,7 @@ export default function NotificationBell() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState<Notification[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
 
   async function load() {
     try {
@@ -19,8 +20,18 @@ export default function NotificationBell() {
     }
   }
 
+  // Layout не перемонтовується при переходах, тому лічильник оновлюємо на кожній
+  // зміні маршруту і за таймером — інакше сповіщення від власних операцій (і від
+  // інших користувачів) з'являлися б на дзвіночку лише після кліку по ньому.
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const timer = setInterval(load, 30_000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

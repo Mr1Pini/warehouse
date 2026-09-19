@@ -35,6 +35,25 @@ export async function checkAndNotifyDeficit(tx: Prisma.TransactionClient, produc
   });
 }
 
+/**
+ * Зворотний бік захисту від спаму: операція, яка підняла залишок вище порогу,
+ * закриває відкрите сповіщення по товару. Завдяки цьому "непрочитане" означає
+ * "дефіцит триває зараз", і наступне падіння нижче порогу знову сповістить —
+ * інакше одне непрочитане сповіщення назавжди глушило б усі подальші сигнали
+ * по цьому товару. Сам запис лишається в історії, знімається лише прапорець.
+ */
+export async function resolveDeficitIfRestocked(tx: Prisma.TransactionClient, productId: string) {
+  const product = await tx.product.findUnique({ where: { id: productId } });
+  if (!product || product.quantity <= product.min_threshold) {
+    return;
+  }
+
+  await tx.notification.updateMany({
+    where: { product_id: productId, is_read: false },
+    data: { is_read: true },
+  });
+}
+
 export interface NotificationQuery {
   unread?: string;
   page?: string;
