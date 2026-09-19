@@ -233,13 +233,18 @@ async function main() {
 
   const outgoingEvents = 85;
   const writeOffEvents = 10;
-  const replenishEvents = 6;
+  // Розбито на два періоди: середина історії (щоб не всі поповнення були "свіжі")
+  // і останні ~4 тижні — інакше дефолтний 30-денний графік "Динаміка витрат"
+  // (без явного from/to) не має жодного INCOMING, крім щойно створеного вручну.
+  const replenishEventsMid = 6;
+  const replenishEventsRecent = 8;
 
   type Event = { day: number; kind: "out" | "write" | "in" };
   const events: Event[] = [];
   for (let i = 0; i < outgoingEvents; i++) events.push({ day: randInt(1, 88), kind: "out" });
   for (let i = 0; i < writeOffEvents; i++) events.push({ day: randInt(1, 85), kind: "write" });
-  for (let i = 0; i < replenishEvents; i++) events.push({ day: randInt(20, 70), kind: "in" });
+  for (let i = 0; i < replenishEventsMid; i++) events.push({ day: randInt(31, 70), kind: "in" });
+  for (let i = 0; i < replenishEventsRecent; i++) events.push({ day: randInt(1, 27), kind: "in" });
   events.sort((a, b) => b.day - a.day); // від найдавнішого (великий day) до найновішого
 
   for (const event of events) {
