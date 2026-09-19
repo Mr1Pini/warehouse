@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { prisma } from "../src/lib/prisma";
+import { register } from "../src/modules/auth/auth.service";
 import { createIncoming, createOutgoing, createWriteOff } from "../src/modules/transactions/transactions.service";
 
 // ─── Демо-дані для наочності: реалістичний каталог + історія операцій за
@@ -104,14 +105,25 @@ const writeOffReasons = [
 async function main() {
   await wipe();
 
-  const userEmails = ["admin@test.com", "manager@test.com", "store@test.com"];
-  const users = await prisma.user.findMany({ where: { email: { in: userEmails } } });
-  if (users.length !== userEmails.length) {
-    throw new Error(
-      `Не знайдено всіх тестових користувачів (${userEmails.join(", ")}) — запустіть спочатку сценарії попередніх етапів.`,
-    );
+  // Тестові акаунти створюються, якщо їх ще немає (на свіжій базі — Supabase
+  // при першому запуску) — і просто переговорюються, якщо вже є (локальна БД).
+  const userSeeds = [
+    { full_name: "Admin Test", email: "admin@test.com", role: "ADMIN" as const },
+    { full_name: "Manager Test", email: "manager@test.com", role: "MANAGER" as const },
+    { full_name: "Store Test", email: "store@test.com", role: "STOREKEEPER" as const },
+  ];
+
+  const userIds: string[] = [];
+  for (const seed of userSeeds) {
+    const existing = await prisma.user.findUnique({ where: { email: seed.email } });
+    if (existing) {
+      userIds.push(existing.id);
+    } else {
+      const created = await register({ ...seed, password: "test1234" });
+      userIds.push(created.user.id);
+      console.log(`Створено користувача ${seed.email} (пароль: test1234, роль ${seed.role})`);
+    }
   }
-  const userIds = users.map((u) => u.id);
 
   // ── Постачальники: created_at заднім числом ~4-8 місяців тому (давні партнери)
   const suppliers = [];
