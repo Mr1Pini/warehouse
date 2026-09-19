@@ -13,7 +13,13 @@ import { errorHandler } from "./middleware/errorHandler";
 
 const app = express();
 
-app.use(cors());
+// Без CORS_ORIGIN (локальна розробка) — дозволити все, як і раніше.
+// З CORS_ORIGIN (прод) — лише перелічені домени фронтенду (через кому).
+const allowedOrigins = process.env.CORS_ORIGIN?.split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(cors(allowedOrigins && allowedOrigins.length > 0 ? { origin: allowedOrigins } : undefined));
 app.use(express.json());
 
 app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
