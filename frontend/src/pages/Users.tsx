@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import Modal from "../components/Modal";
 import { extractErrorMessage } from "../api/errors";
@@ -26,6 +26,10 @@ export default function Users() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<Role | "">("");
+  const [showInactive, setShowInactive] = useState(false);
+
   const [editingUser, setEditingUser] = useState<AppUser | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -49,6 +53,20 @@ export default function Users() {
     loadUsers();
   }, []);
 
+  const inactiveCount = useMemo(() => users.filter((u) => !u.is_active).length, [users]);
+
+  const displayedUsers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return users.filter((u) => {
+      if (!showInactive && !u.is_active) return false;
+      if (roleFilter && u.role !== roleFilter) return false;
+      if (query && !u.full_name.toLowerCase().includes(query) && !u.email.toLowerCase().includes(query)) {
+        return false;
+      }
+      return true;
+    });
+  }, [users, search, roleFilter, showInactive]);
+
   function openCreateModal() {
     setEditingUser(null);
     setForm(emptyForm);
@@ -65,6 +83,11 @@ export default function Users() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+
+    if (editingUser && !window.confirm(`Зберегти зміни в користувачі "${form.full_name}"?`)) {
+      return;
+    }
+
     setFormError(null);
     setIsSubmitting(true);
     try {
@@ -88,6 +111,10 @@ export default function Users() {
   }
 
   async function toggleActive(user: AppUser) {
+    if (user.is_active && !window.confirm(`Деактивувати користувача "${user.full_name}"?`)) {
+      return;
+    }
+
     try {
       await updateUser(user.id, { is_active: !user.is_active });
       await loadUsers();
@@ -106,6 +133,40 @@ export default function Users() {
         >
           Додати користувача
         </button>
+      </div>
+
+      <div className="mb-4 flex flex-wrap gap-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Пошук за іменем або email..."
+          className="w-64 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+        />
+        <select
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value as Role | "")}
+          className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+        >
+          <option value="">Усі ролі</option>
+          {Object.entries(roleLabels).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+
+        {inactiveCount > 0 && (
+          <button
+            onClick={() => setShowInactive((prev) => !prev)}
+            className={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+              showInactive
+                ? "border-accent bg-indigo-50 text-accent"
+                : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+            }`}
+          >
+            {showInactive ? "Приховати деактивованих" : `Показати деактивованих (${inactiveCount})`}
+          </button>
+        )}
       </div>
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
@@ -129,14 +190,14 @@ export default function Users() {
                 </td>
               </tr>
             )}
-            {!isLoading && users.length === 0 && (
+            {!isLoading && displayedUsers.length === 0 && (
               <tr>
                 <td colSpan={5} className="px-4 py-6 text-center text-gray-400">
-                  Користувачів ще немає
+                  Користувачів не знайдено
                 </td>
               </tr>
             )}
-            {users.map((user) => (
+            {displayedUsers.map((user) => (
               <tr key={user.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 text-gray-900">{user.full_name}</td>
                 <td className="px-4 py-3 text-gray-600">{user.email}</td>

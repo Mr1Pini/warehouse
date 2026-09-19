@@ -110,7 +110,7 @@ export default function Login() {
           </ul>
         </div>
 
-        <p className="relative text-xs text-indigo-200">Проєктно-технологічна практика · 7 семестр</p>
+        <p className="relative text-xs text-indigo-200">Проєктно-технологічна практика || Клюк Орест ОІ-45</p>
       </div>
 
       {/* Форма входу */}

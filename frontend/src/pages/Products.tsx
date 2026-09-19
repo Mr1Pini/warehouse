@@ -43,6 +43,7 @@ export default function Products() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [statusSort, setStatusSort] = useState<"asc" | "desc" | null>(null);
+  const [showInactive, setShowInactive] = useState(false);
 
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -85,15 +86,18 @@ export default function Products() {
 
   const statusRank: Record<ReturnType<typeof stockStatus>, number> = { danger: 0, warning: 1, ok: 2 };
 
+  const inactiveCount = useMemo(() => products.filter((p) => !p.is_active).length, [products]);
+
   const displayedProducts = useMemo(() => {
-    if (!statusSort) return products;
-    return [...products].sort((a, b) => {
+    const visible = showInactive ? products : products.filter((p) => p.is_active);
+    if (!statusSort) return visible;
+    return [...visible].sort((a, b) => {
       const rankA = statusRank[stockStatus(a.quantity, a.min_threshold)];
       const rankB = statusRank[stockStatus(b.quantity, b.min_threshold)];
       return statusSort === "asc" ? rankA - rankB : rankB - rankA;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products, statusSort]);
+  }, [products, statusSort, showInactive]);
 
   function toggleStatusSort() {
     setStatusSort((prev) => (prev === null ? "asc" : prev === "asc" ? "desc" : null));
@@ -213,6 +217,19 @@ export default function Products() {
             </option>
           ))}
         </select>
+
+        {inactiveCount > 0 && (
+          <button
+            onClick={() => setShowInactive((prev) => !prev)}
+            className={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+              showInactive
+                ? "border-accent bg-indigo-50 text-accent"
+                : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+            }`}
+          >
+            {showInactive ? "Приховати деактивовані" : `Показати деактивовані (${inactiveCount})`}
+          </button>
+        )}
       </div>
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}

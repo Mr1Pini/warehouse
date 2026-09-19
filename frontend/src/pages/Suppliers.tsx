@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import Modal from "../components/Modal";
+import SupplierRatingBadge, { ratingTier, ratingTierLabels } from "../components/SupplierRatingBadge";
+import type { RatingTier } from "../components/SupplierRatingBadge";
 import { extractErrorMessage } from "../api/errors";
 import { createSupplier, deleteSupplier, fetchSuppliers, updateSupplier } from "../api/suppliers";
 import type { Supplier } from "../api/types";
@@ -13,6 +15,22 @@ interface FormState {
 
 const emptyForm: FormState = { name: "", contact_info: "" };
 
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("uk-UA", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("uk-UA", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+const ratingFilterOptions: RatingTier[] = ["high", "mid", "low", "none"];
+
 export default function Suppliers() {
   const { user } = useAuth();
   const canWrite = user?.role === "ADMIN" || user?.role === "MANAGER";
@@ -21,17 +39,21 @@ export default function Suppliers() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [search, setSearch] = useState("");
+  const [ratingFilter, setRatingFilter] = useState<RatingTier | "">("");
+
+  const [viewingSupplier, setViewingSupplier] = useState<Supplier | null>(null);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  async function loadSuppliers() {
+  async function loadSuppliers(searchValue?: string) {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await fetchSuppliers();
+      const data = await fetchSuppliers(searchValue || undefined);
       setSuppliers(data);
     } catch (err) {
       setError(extractErrorMessage(err, "Не вдалося завантажити постачальників"));
@@ -44,6 +66,18 @@ export default function Suppliers() {
     loadSuppliers();
   }, []);
 
+  // Debounced server-side пошук за назвою — той самий патерн, що й на сторінці товарів
+  useEffect(() => {
+    const timeout = setTimeout(() => loadSuppliers(search), 300);
+    return () => clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
+  const displayedSuppliers = useMemo(() => {
+    if (!ratingFilter) return suppliers;
+    return suppliers.filter((s) => ratingTier(s.rating) === ratingFilter);
+  }, [suppliers, ratingFilter]);
+
   function openCreateModal() {
     setEditingSupplier(null);
     setForm(emptyForm);
@@ -52,6 +86,7 @@ export default function Suppliers() {
   }
 
   function openEditModal(supplier: Supplier) {
+    setViewingSupplier(null);
     setEditingSupplier(supplier);
     setForm({ name: supplier.name, contact_info: supplier.contact_info ?? "" });
     setFormError(null);
@@ -60,6 +95,11 @@ export default function Suppliers() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+
+    if (editingSupplier && !window.confirm(`Зберегти зміни в постачальнику "${form.name}"?`)) {
+      return;
+    }
+
     setFormError(null);
     setIsSubmitting(true);
     try {
@@ -70,7 +110,7 @@ export default function Suppliers() {
         await createSupplier(payload);
       }
       setIsModalOpen(false);
-      await loadSuppliers();
+      await loadSuppliers(search);
     } catch (err) {
       setFormError(extractErrorMessage(err, "Не вдалося зберегти постачальника"));
     } finally {
@@ -82,7 +122,7 @@ export default function Suppliers() {
     if (!window.confirm(`Видалити постачальника "${supplier.name}"?`)) return;
     try {
       await deleteSupplier(supplier.id);
-      await loadSuppliers();
+      await loadSuppliers(search);
     } catch (err) {
       setError(extractErrorMessage(err, "Не вдалося видалити постачальника"));
     }
@@ -102,6 +142,27 @@ export default function Suppliers() {
         )}
       </div>
 
+      <div className="mb-4 flex flex-wrap gap-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Пошук за назвою..."
+          className="w-64 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+        />
+        <select
+          value={ratingFilter}
+          onChange={(e) => setRatingFilter(e.target.value as RatingTier | "")}
+          className="rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+        >
+          <option value="">Усі рейтинги</option>
+          {ratingFilterOptions.map((tier) => (
+            <option key={tier} value={tier}>
+              {ratingTierLabels[tier]}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
       <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
@@ -109,54 +170,94 @@ export default function Suppliers() {
           <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
             <tr>
               <th className="px-4 py-3">Назва</th>
-              <th className="px-4 py-3">Контакти</th>
-              <th className="px-4 py-3 text-right">Рейтинг</th>
-              {canWrite && <th className="px-4 py-3 text-right">Дії</th>}
+              <th className="px-4 py-3">Створено</th>
+              <th className="px-4 py-3">Рейтинг</th>
+              <th className="px-4 py-3 text-right">Дії</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {isLoading && (
               <tr>
-                <td colSpan={canWrite ? 4 : 3} className="px-4 py-6 text-center text-gray-400">
+                <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
                   Завантаження...
                 </td>
               </tr>
             )}
-            {!isLoading && suppliers.length === 0 && (
+            {!isLoading && displayedSuppliers.length === 0 && (
               <tr>
-                <td colSpan={canWrite ? 4 : 3} className="px-4 py-6 text-center text-gray-400">
-                  Постачальників ще немає
+                <td colSpan={4} className="px-4 py-6 text-center text-gray-400">
+                  Постачальників не знайдено
                 </td>
               </tr>
             )}
-            {suppliers.map((supplier) => (
+            {displayedSuppliers.map((supplier) => (
               <tr key={supplier.id} className="hover:bg-gray-50">
                 <td className="px-4 py-3 text-gray-900">{supplier.name}</td>
-                <td className="px-4 py-3 text-gray-600">{supplier.contact_info || "—"}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-gray-600">
-                  {supplier.rating === null ? "—" : `${supplier.rating.toFixed(1)}%`}
+                <td className="px-4 py-3 text-gray-600">{formatDate(supplier.created_at)}</td>
+                <td className="px-4 py-3">
+                  <SupplierRatingBadge rating={supplier.rating} />
                 </td>
-                {canWrite && (
-                  <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => openEditModal(supplier)}
-                      className="mr-3 text-sm font-medium text-accent hover:text-accent-hover"
-                    >
-                      Редагувати
-                    </button>
-                    <button
-                      onClick={() => handleDelete(supplier)}
-                      className="text-sm font-medium text-status-danger hover:opacity-80"
-                    >
-                      Видалити
-                    </button>
-                  </td>
-                )}
+                <td className="px-4 py-3 text-right">
+                  <button
+                    onClick={() => setViewingSupplier(supplier)}
+                    className="mr-3 text-sm font-medium text-accent hover:text-accent-hover"
+                  >
+                    Детальніше
+                  </button>
+                  {canWrite && (
+                    <>
+                      <button
+                        onClick={() => openEditModal(supplier)}
+                        className="mr-3 text-sm font-medium text-accent hover:text-accent-hover"
+                      >
+                        Редагувати
+                      </button>
+                      <button
+                        onClick={() => handleDelete(supplier)}
+                        className="text-sm font-medium text-status-danger hover:opacity-80"
+                      >
+                        Видалити
+                      </button>
+                    </>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {viewingSupplier && (
+        <Modal title={viewingSupplier.name} onClose={() => setViewingSupplier(null)}>
+          <dl className="space-y-3">
+            <div>
+              <dt className="text-xs font-medium uppercase text-gray-500">Контактна інформація</dt>
+              <dd className="mt-0.5 whitespace-pre-wrap text-sm text-gray-900">
+                {viewingSupplier.contact_info || "Не вказано"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium uppercase text-gray-500">Рейтинг виконання поставок</dt>
+              <dd className="mt-1">
+                <SupplierRatingBadge rating={viewingSupplier.rating} />
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium uppercase text-gray-500">Дата створення</dt>
+              <dd className="mt-0.5 text-sm text-gray-900">{formatDateTime(viewingSupplier.created_at)}</dd>
+            </div>
+          </dl>
+
+          {canWrite && (
+            <button
+              onClick={() => openEditModal(viewingSupplier)}
+              className="mt-5 w-full rounded-md bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+            >
+              Редагувати
+            </button>
+          )}
+        </Modal>
+      )}
 
       {isModalOpen && (
         <Modal
@@ -176,10 +277,11 @@ export default function Suppliers() {
 
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700">Контактна інформація</label>
-              <input
+              <textarea
                 value={form.contact_info}
                 onChange={(e) => setForm({ ...form, contact_info: e.target.value })}
                 placeholder="Телефон, email тощо"
+                rows={3}
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
               />
             </div>

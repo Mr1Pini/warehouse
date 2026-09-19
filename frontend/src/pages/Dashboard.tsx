@@ -49,15 +49,6 @@ function RevenueIcon() {
   );
 }
 
-function MarginIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9.5 9.5h.01M14.5 14.5h.01M15 9l-6 6" />
-    </svg>
-  );
-}
-
 interface KpiCardProps {
   label: string;
   value: string;
@@ -125,7 +116,7 @@ export default function Dashboard() {
     <div>
       <h1 className="mb-4 text-xl font-semibold text-gray-900">Дашборд</h1>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           label="Товарів на складі"
           value={String(activeProducts.length)}
@@ -159,15 +150,6 @@ export default function Dashboard() {
               hint="Виручка з продажів від початку місяця"
               tone="ok"
               icon={<RevenueIcon />}
-              to="/analytics"
-            />
-
-            <KpiCard
-              label="Виручка"
-              value={financials ? money(financials.margin) : "—"}
-              hint="Продаж мінус закупівельна ціна, з початку місяця"
-              tone={financials && financials.margin < 0 ? "danger" : "ok"}
-              icon={<MarginIcon />}
               to="/analytics"
             />
           </>

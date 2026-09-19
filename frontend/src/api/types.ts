@@ -95,7 +95,6 @@ export interface MarginCategory {
 export interface FinancialSummary {
   expenses: number;
   revenue: number;
-  margin: number;
 }
 
 export interface SupplierRating {
