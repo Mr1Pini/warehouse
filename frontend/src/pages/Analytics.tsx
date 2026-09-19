@@ -22,7 +22,7 @@ function money(value: number): string {
 
 function Panel({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-white">
+    <section className="rounded-lg border border-gray-200 bg-white shadow-sm">
       <div className="border-b border-gray-100 px-4 py-3">
         <h2 className="text-sm font-semibold text-gray-900">{title}</h2>
         {subtitle && <p className="mt-0.5 text-xs text-gray-500">{subtitle}</p>}

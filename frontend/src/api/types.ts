@@ -92,6 +92,12 @@ export interface MarginCategory {
   avg_margin_percent: number;
 }
 
+export interface FinancialSummary {
+  expenses: number;
+  revenue: number;
+  margin: number;
+}
+
 export interface SupplierRating {
   id: string;
   name: string;

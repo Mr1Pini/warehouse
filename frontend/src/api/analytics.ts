@@ -1,5 +1,6 @@
 import { apiClient } from "./client";
 import type {
+  FinancialSummary,
   MarginCategory,
   MarginProduct,
   SalesTrend,
@@ -34,6 +35,13 @@ export async function fetchMargin(): Promise<{ products: MarginProduct[]; catego
   const { data } = await apiClient.get<{ products: MarginProduct[]; categories: MarginCategory[] }>(
     "/analytics/margin",
   );
+  return data;
+}
+
+export async function fetchFinancialSummary(
+  params: { from?: string; to?: string } = {},
+): Promise<FinancialSummary> {
+  const { data } = await apiClient.get<FinancialSummary>("/analytics/financial-summary", { params });
   return data;
 }
 

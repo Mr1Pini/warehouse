@@ -229,6 +229,41 @@ export async function getMargin() {
   return { products: items, categories };
 }
 
+/**
+ * Фінансове зведення для KPI-карток дашборду:
+ * - expenses ("Витрати") — усе витрачене на закупівлю: SUM(quantity × price) по INCOMING;
+ * - revenue ("Прибуток" за термінологією користувача) — усе виручене з продажів:
+ *   SUM(quantity × price) по OUTGOING;
+ * - margin ("Виручка" за термінологією користувача) — фактична маржа проданого:
+ *   SUM(quantity × (price_продажу − поточна purchase_price товару)).
+ *   TransactionItem не зберігає собівартість на момент продажу (лише ціну продажу),
+ *   тому як базу для собівартості беремо поточну Product.purchase_price — це
+ *   наближення, а не історично точна маржа.
+ */
+export async function getFinancialSummary(query: { from?: string; to?: string }) {
+  const range = buildRange(query.from, query.to);
+
+  const [incomingItems, outgoingItems] = await Promise.all([
+    prisma.transactionItem.findMany({
+      where: { transaction: { type: TransactionType.INCOMING, created_at: range } },
+      select: { quantity: true, price: true },
+    }),
+    prisma.transactionItem.findMany({
+      where: { transaction: { type: TransactionType.OUTGOING, created_at: range } },
+      select: { quantity: true, price: true, product: { select: { purchase_price: true } } },
+    }),
+  ]);
+
+  const expenses = incomingItems.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const revenue = outgoingItems.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const margin = outgoingItems.reduce(
+    (sum, item) => sum + (Number(item.price) - Number(item.product.purchase_price)) * item.quantity,
+    0,
+  );
+
+  return { expenses, revenue, margin };
+}
+
 /** Постачальники за кешованим rating (розділ 4.1), від кращого до гіршого. */
 export async function getSuppliersRating() {
   const suppliers = await prisma.supplier.findMany({

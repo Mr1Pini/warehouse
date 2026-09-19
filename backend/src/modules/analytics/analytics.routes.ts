@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate";
 import { requireRole } from "../../middleware/requireRole";
 import {
+  financialSummaryHandler,
   marginHandler,
   salesTrendHandler,
   staleProductsHandler,
@@ -18,6 +19,7 @@ router.get("/top-products", topProductsHandler);
 router.get("/stale-products", staleProductsHandler);
 router.get("/sales-trend", salesTrendHandler);
 router.get("/margin", marginHandler);
+router.get("/financial-summary", financialSummaryHandler);
 router.get("/suppliers-rating", suppliersRatingHandler);
 
 export default router;

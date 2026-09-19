@@ -106,7 +106,7 @@ export default function TransactionDetail() {
         <DetailRow label="Номер" value={transaction.id} />
       </dl>
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
             <tr>

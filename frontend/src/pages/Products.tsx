@@ -42,6 +42,7 @@ export default function Products() {
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
+  const [statusSort, setStatusSort] = useState<"asc" | "desc" | null>(null);
 
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -82,6 +83,22 @@ export default function Products() {
 
   const categoryOptions = useMemo(() => allCategories, [allCategories]);
 
+  const statusRank: Record<ReturnType<typeof stockStatus>, number> = { danger: 0, warning: 1, ok: 2 };
+
+  const displayedProducts = useMemo(() => {
+    if (!statusSort) return products;
+    return [...products].sort((a, b) => {
+      const rankA = statusRank[stockStatus(a.quantity, a.min_threshold)];
+      const rankB = statusRank[stockStatus(b.quantity, b.min_threshold)];
+      return statusSort === "asc" ? rankA - rankB : rankB - rankA;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, statusSort]);
+
+  function toggleStatusSort() {
+    setStatusSort((prev) => (prev === null ? "asc" : prev === "asc" ? "desc" : null));
+  }
+
   function openCreateModal() {
     setEditingProduct(null);
     setForm(emptyForm);
@@ -119,6 +136,11 @@ export default function Products() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+
+    if (editingProduct && !window.confirm(`Зберегти зміни в товарі "${form.name}"?`)) {
+      return;
+    }
+
     setFormError(null);
     setIsSubmitting(true);
     try {
@@ -146,6 +168,10 @@ export default function Products() {
   }
 
   async function toggleActive(product: Product) {
+    if (product.is_active && !window.confirm(`Деактивувати товар "${product.name}"?`)) {
+      return;
+    }
+
     try {
       await updateProduct(product.id, { is_active: !product.is_active });
       await loadProducts({ search: search || undefined, category: category || undefined });
@@ -191,7 +217,7 @@ export default function Products() {
 
       {error && <p className="mb-4 text-sm text-status-danger">{error}</p>}
 
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs font-medium uppercase text-gray-500">
             <tr>
@@ -202,7 +228,28 @@ export default function Products() {
               <th className="px-4 py-3 text-right">Продаж</th>
               <th className="px-4 py-3 text-right">Залишок</th>
               <th className="px-4 py-3 text-right">Поріг</th>
-              <th className="px-4 py-3">Статус</th>
+              <th className="px-4 py-3">
+                <button
+                  onClick={toggleStatusSort}
+                  className="flex items-center gap-1 text-xs font-medium uppercase text-gray-500 hover:text-gray-700"
+                  title="Сортувати за статусом"
+                >
+                  Статус
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={statusSort ? "text-accent" : "text-gray-300"}
+                  >
+                    {statusSort === "asc" ? <path d="m6 15 6-6 6 6" /> : statusSort === "desc" ? <path d="m6 9 6 6 6-6" /> : <path d="M8 9l4-4 4 4M8 15l4 4 4-4" />}
+                  </svg>
+                </button>
+              </th>
               {canWrite && <th className="px-4 py-3 text-right">Дії</th>}
             </tr>
           </thead>
@@ -214,14 +261,14 @@ export default function Products() {
                 </td>
               </tr>
             )}
-            {!isLoading && products.length === 0 && (
+            {!isLoading && displayedProducts.length === 0 && (
               <tr>
                 <td colSpan={canWrite ? 9 : 8} className="px-4 py-6 text-center text-gray-400">
                   Товарів не знайдено
                 </td>
               </tr>
             )}
-            {products.map((product) => {
+            {displayedProducts.map((product) => {
               const status = stockStatus(product.quantity, product.min_threshold);
               return (
                 <tr

@@ -47,6 +47,18 @@ export async function marginHandler(req: Request, res: Response, next: NextFunct
   }
 }
 
+export async function financialSummaryHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const result = await analyticsService.getFinancialSummary({
+      from: asString(req.query.from),
+      to: asString(req.query.to),
+    });
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function suppliersRatingHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const result = await analyticsService.getSuppliersRating();
