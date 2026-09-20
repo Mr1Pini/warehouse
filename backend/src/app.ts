@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import swaggerUi from "swagger-ui-express";
+import { openApiSpec } from "./docs/openapi";
 import authRoutes from "./modules/auth/auth.routes";
 import usersRoutes from "./modules/users/users.routes";
 import suppliersRoutes from "./modules/suppliers/suppliers.routes";
@@ -23,6 +25,17 @@ app.use(cors(allowedOrigins && allowedOrigins.length > 0 ? { origin: allowedOrig
 app.use(express.json());
 
 app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
+
+// Документація REST API (Swagger UI) + сира OpenAPI-специфікація
+app.get("/api-docs.json", (_req, res) => res.status(200).json(openApiSpec));
+app.use(
+  "/api-docs",
+  swaggerUi.serve,
+  swaggerUi.setup(openApiSpec, {
+    customSiteTitle: "Warehouse API — документація",
+    swaggerOptions: { persistAuthorization: true, displayRequestDuration: true, tagsSorter: "alpha" },
+  }),
+);
 
 app.use("/auth", authRoutes);
 app.use("/users", usersRoutes);
