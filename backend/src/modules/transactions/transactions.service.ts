@@ -1,156 +1,197 @@
-import { Prisma, TransactionType } from "@prisma/client";
+import { Notification, Prisma, Product, TransactionType } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
-import { parseDateBoundary } from "../../lib/dates";
+import { PeriodQuery, dateRangeFilter } from "../../lib/dates";
+import { parseChoice } from "../../lib/http";
+import { pageWindow, paginate, parsePage } from "../../lib/pagination";
+import { ZERO, assertUnitAllowsQuantity, formatQuantity, toDecimal, withLineTotals } from "../../lib/quantities";
 import { AppError } from "../../middleware/errorHandler";
-import {
-  checkAndNotifyDeficit,
-  resolveDeficitIfRestocked,
-} from "../notifications/notifications.service";
-import {
-  CreateIncomingInput,
-  CreateOutgoingInput,
-  CreateWriteOffInput,
-} from "./transactions.schema";
+import { closeSpentExpiryNotifications, dispatchAlerts, syncDeficitState } from "../notifications";
+import { ensureSupplierExists } from "../suppliers";
+import { addBatch, consumeBatches } from "./stock-batches";
+import { CreateIncomingInput, CreateWriteOffInput } from "./transactions.schema";
 
-const PAGE_SIZE = 20;
+const MAX_RATING = 100;
+const RATING_DECIMALS = 1;
 
 const detailInclude = {
-  user: { select: { id: true, full_name: true, email: true } },
+  user: { select: { id: true, full_name: true } },
   supplier: { select: { id: true, name: true } },
+  purchase_order: { select: { id: true } },
+  sale: { select: { id: true } },
+  inventory_session: { select: { id: true } },
   items: {
-    include: {
-      product: { select: { id: true, sku: true, name: true, category: true } },
-    },
+    include: { product: { select: { id: true, sku: true, name: true, category: true, unit: true } } },
+    orderBy: { product: { name: "asc" } },
   },
 } satisfies Prisma.TransactionInclude;
 
-type TransactionDetail = Prisma.TransactionGetPayload<{ include: typeof detailInclude }>;
+type TransactionRecord = Prisma.TransactionGetPayload<{ include: typeof detailInclude }>;
 
-// Гроші зберігаються як Prisma.Decimal — на виході з API конвертуємо в number явно
-function serialize(transaction: TransactionDetail) {
-  const items = transaction.items.map((item) => ({
-    ...item,
-    price: Number(item.price),
-    total: Number(item.price) * item.quantity,
-  }));
-
-  return {
-    ...transaction,
-    items,
-    total_amount: items.reduce((sum, item) => sum + item.total, 0),
-  };
+export function presentTransaction(transaction: TransactionRecord) {
+  return { ...transaction, ...withLineTotals(transaction.items) };
 }
 
-interface ItemInput {
+export interface StockLine {
   product_id: string;
-  ordered_quantity?: number;
-  quantity: number;
-  price?: number;
+  quantity: Prisma.Decimal;
+  ordered_quantity?: Prisma.Decimal;
+  price?: Prisma.Decimal;
+  expires_on?: string;
 }
 
-interface CreateParams {
+export interface StockTransactionParams {
   type: TransactionType;
   user_id: string;
   supplier_id?: string;
-  client_name?: string;
+  purchase_order_id?: number;
   reason?: string;
-  items: ItemInput[];
+  lines: StockLine[];
 }
 
-async function createStockTransaction(params: CreateParams) {
-  const productIds = params.items.map((item) => item.product_id);
+export interface StockTransactionResult {
+  transaction: TransactionRecord;
+  notifications: Notification[];
+}
 
-  return prisma.$transaction(async (tx) => {
-    const products = await tx.product.findMany({ where: { id: { in: productIds } } });
-    const productsById = new Map(products.map((product) => [product.id, product]));
+export function signedDelta(type: TransactionType, quantity: Prisma.Decimal): Prisma.Decimal {
+  if (type === TransactionType.INCOMING || type === TransactionType.ADJUSTMENT) {
+    return quantity;
+  }
+  return quantity.negated();
+}
 
-    for (const id of productIds) {
-      if (!productsById.has(id)) {
-        throw new AppError(400, "Один із вказаних товарів не існує");
-      }
-    }
+async function applyDelta(tx: Prisma.TransactionClient, product: Product, delta: Prisma.Decimal) {
+  if (delta.greaterThanOrEqualTo(ZERO)) {
+    await tx.product.update({ where: { id: product.id }, data: { quantity: { increment: delta } } });
+    return;
+  }
 
-    if (params.supplier_id) {
-      const supplier = await tx.supplier.findUnique({ where: { id: params.supplier_id } });
-      if (!supplier) {
-        throw new AppError(400, "Вказаного постачальника не існує");
-      }
-    }
-
-    const transaction = await tx.transaction.create({
-      data: {
-        user_id: params.user_id,
-        type: params.type,
-        supplier_id: params.supplier_id ?? null,
-        client_name: params.client_name ?? null,
-        reason: params.reason ?? null,
-        items: {
-          create: params.items.map((item) => {
-            const product = productsById.get(item.product_id)!;
-            // Знімок ціни: явно передана або дефолт із картки товару (розділ 4.1)
-            const fallbackPrice =
-              params.type === TransactionType.OUTGOING ? product.selling_price : product.purchase_price;
-
-            return {
-              product_id: item.product_id,
-              ordered_quantity: item.ordered_quantity ?? null,
-              quantity: item.quantity,
-              price: item.price ?? fallbackPrice,
-            };
-          }),
-        },
-      },
-    });
-
-    for (const item of params.items) {
-      if (params.type === TransactionType.INCOMING) {
-        await tx.product.update({
-          where: { id: item.product_id },
-          data: { quantity: { increment: item.quantity } },
-        });
-      } else {
-        // Перевірка достатності й зміна — в одній інструкції БД (розділ 7):
-        // без проміжного "прочитати → перевірити → записати", тому гонка станів неможлива.
-        const result = await tx.product.updateMany({
-          where: { id: item.product_id, quantity: { gte: item.quantity } },
-          data: { quantity: { decrement: item.quantity } },
-        });
-
-        if (result.count === 0) {
-          const product = productsById.get(item.product_id)!;
-          throw new AppError(
-            400,
-            `Недостатньо залишку: "${product.name}" (у наявності ${product.quantity}, потрібно ${item.quantity})`,
-          );
-        }
-      }
-    }
-
-    if (params.type === TransactionType.INCOMING && params.supplier_id) {
-      await recalculateSupplierRating(tx, params.supplier_id);
-    }
-
-    // Стан дефіциту оновлюється в тій самій транзакції: прихід закриває відкрите
-    // сповіщення, зменшення залишку — створює нове за потреби.
-    for (const item of params.items) {
-      if (params.type === TransactionType.INCOMING) {
-        await resolveDeficitIfRestocked(tx, item.product_id);
-      } else {
-        await checkAndNotifyDeficit(tx, item.product_id);
-      }
-    }
-
-    const created = await tx.transaction.findUniqueOrThrow({
-      where: { id: transaction.id },
-      include: detailInclude,
-    });
-
-    return serialize(created);
+  const needed = delta.negated();
+  const result = await tx.product.updateMany({
+    where: { id: product.id, quantity: { gte: needed } },
+    data: { quantity: { decrement: needed } },
   });
+
+  if (result.count === 0) {
+    const current = await tx.product.findUniqueOrThrow({ where: { id: product.id }, select: { quantity: true } });
+    throw new AppError(
+      409,
+      `Недостатньо "${product.name}": є ${formatQuantity(current.quantity, product.unit)}, потрібно ${formatQuantity(needed, product.unit)}`,
+    );
+  }
 }
 
-// rating = SUM(quantity) / SUM(ordered_quantity) * 100 по всіх INCOMING цього постачальника
-// (розділ 4.1). Кешується в колонку, щоб не агрегувати при кожному перегляді.
+function byProduct<T>(values: Map<string, T>, line: StockLine): T {
+  const value = values.get(line.product_id);
+  if (value === undefined) {
+    throw new AppError(400, "Одна з вказаних позицій не існує");
+  }
+  return value;
+}
+
+async function loadLineProducts(tx: Prisma.TransactionClient, params: StockTransactionParams): Promise<Map<string, Product>> {
+  const products = await tx.product.findMany({ where: { id: { in: params.lines.map((line) => line.product_id) } } });
+  const productsById = new Map(products.map((product) => [product.id, product]));
+
+  for (const line of params.lines) {
+    const product = byProduct(productsById, line);
+    if (!product.is_active && params.type !== TransactionType.ADJUSTMENT) {
+      throw new AppError(400, `Позиція "${product.name}" неактивна`);
+    }
+    assertUnitAllowsQuantity(product, line.quantity.abs());
+    if (line.ordered_quantity) {
+      assertUnitAllowsQuantity(product, line.ordered_quantity);
+    }
+  }
+  return productsById;
+}
+
+interface LedgerEntry {
+  product: Product;
+  line: StockLine;
+  transactionItemId: string;
+}
+
+async function moveStock(tx: Prisma.TransactionClient, type: TransactionType, { product, line, transactionItemId }: LedgerEntry) {
+  const delta = signedDelta(type, line.quantity);
+  await applyDelta(tx, product, delta);
+  if (delta.greaterThan(ZERO)) {
+    await addBatch(tx, { product, quantity: delta, transactionItemId, expiresOn: line.expires_on });
+    return;
+  }
+  if (delta.lessThan(ZERO)) {
+    await consumeBatches(tx, product.id, delta.negated());
+  }
+}
+
+async function recordPurchase(tx: Prisma.TransactionClient, params: StockTransactionParams) {
+  for (const line of params.lines) {
+    if (line.price && line.quantity.greaterThan(ZERO)) {
+      await tx.product.update({ where: { id: line.product_id }, data: { purchase_price: line.price } });
+    }
+  }
+  if (params.supplier_id) {
+    await recalculateSupplierRating(tx, params.supplier_id);
+  }
+}
+
+export async function recordStockTransaction(
+  tx: Prisma.TransactionClient,
+  params: StockTransactionParams,
+): Promise<StockTransactionResult> {
+  const productsById = await loadLineProducts(tx, params);
+  if (params.supplier_id) {
+    await ensureSupplierExists(tx, params.supplier_id);
+  }
+
+  const created = await tx.transaction.create({
+    data: {
+      user_id: params.user_id,
+      type: params.type,
+      supplier_id: params.supplier_id ?? null,
+      purchase_order_id: params.purchase_order_id ?? null,
+      reason: params.reason ?? null,
+      items: {
+        create: params.lines.map((line) => ({
+          product_id: line.product_id,
+          quantity: line.quantity,
+          ordered_quantity: line.ordered_quantity ?? null,
+          price: line.price ?? byProduct(productsById, line).purchase_price,
+        })),
+      },
+    },
+    select: { id: true, items: { select: { id: true, product_id: true } } },
+  });
+
+  const itemIdByProduct = new Map(created.items.map((item) => [item.product_id, item.id]));
+  for (const line of params.lines) {
+    await moveStock(tx, params.type, {
+      product: byProduct(productsById, line),
+      line,
+      transactionItemId: byProduct(itemIdByProduct, line),
+    });
+  }
+
+  if (params.type === TransactionType.INCOMING) {
+    await recordPurchase(tx, params);
+  }
+
+  const productIds = [...productsById.keys()];
+  await closeSpentExpiryNotifications(tx, productIds);
+  const notifications = await syncDeficitState(tx, productIds);
+  const transaction = await tx.transaction.findUniqueOrThrow({ where: { id: created.id }, include: detailInclude });
+
+  return { transaction, notifications };
+}
+
+export async function runStockOperation<T>(
+  operation: (tx: Prisma.TransactionClient) => Promise<{ result: T; notifications: Notification[] }>,
+): Promise<T> {
+  const { result, notifications } = await prisma.$transaction(operation);
+  await dispatchAlerts(notifications);
+  return result;
+}
+
 async function recalculateSupplierRating(tx: Prisma.TransactionClient, supplierId: string) {
   const totals = await tx.transactionItem.aggregate({
     where: {
@@ -160,126 +201,91 @@ async function recalculateSupplierRating(tx: Prisma.TransactionClient, supplierI
     _sum: { quantity: true, ordered_quantity: true },
   });
 
-  const ordered = totals._sum.ordered_quantity ?? 0;
-  const received = totals._sum.quantity ?? 0;
+  const ordered = totals._sum.ordered_quantity ?? ZERO;
+  const received = totals._sum.quantity ?? ZERO;
+  const rating = ordered.greaterThan(ZERO)
+    ? Prisma.Decimal.min(received.div(ordered).mul(MAX_RATING), MAX_RATING).toDecimalPlaces(RATING_DECIMALS).toNumber()
+    : null;
 
-  await tx.supplier.update({
-    where: { id: supplierId },
-    data: { rating: ordered > 0 ? (received / ordered) * 100 : null },
+  await tx.supplier.update({ where: { id: supplierId }, data: { rating } });
+}
+
+function toIncomingLines(items: CreateIncomingInput["items"]): StockLine[] {
+  return items.map((item) => ({
+    product_id: item.product_id,
+    quantity: toDecimal(item.quantity),
+    ordered_quantity: toDecimal(item.ordered_quantity),
+    price: item.price === undefined ? undefined : new Prisma.Decimal(item.price),
+    expires_on: item.expires_on,
+  }));
+}
+
+async function createDocument(params: StockTransactionParams) {
+  return runStockOperation(async (tx) => {
+    const { transaction, notifications } = await recordStockTransaction(tx, params);
+    return { result: presentTransaction(transaction), notifications };
   });
 }
 
 export async function createIncoming(userId: string, input: CreateIncomingInput) {
-  return createStockTransaction({
+  return createDocument({
     type: TransactionType.INCOMING,
     user_id: userId,
     supplier_id: input.supplier_id,
-    items: input.items,
-  });
-}
-
-export async function createOutgoing(userId: string, input: CreateOutgoingInput) {
-  return createStockTransaction({
-    type: TransactionType.OUTGOING,
-    user_id: userId,
-    client_name: input.client_name,
-    items: input.items,
+    lines: toIncomingLines(input.items),
   });
 }
 
 export async function createWriteOff(userId: string, input: CreateWriteOffInput) {
-  return createStockTransaction({
+  return createDocument({
     type: TransactionType.WRITE_OFF,
     user_id: userId,
     reason: input.reason,
-    items: input.items,
+    lines: input.items.map((item) => ({ product_id: item.product_id, quantity: toDecimal(item.quantity) })),
   });
 }
 
-export interface TransactionQuery {
-  from?: string;
-  to?: string;
+export interface TransactionQuery extends PeriodQuery {
   type?: string;
   search?: string;
   product_id?: string;
+  user_id?: string;
   page?: string;
 }
 
+function searchFilter(search: string): Prisma.TransactionWhereInput {
+  const contains = { contains: search, mode: Prisma.QueryMode.insensitive };
+  return {
+    OR: [
+      { supplier: { name: contains } },
+      { reason: contains },
+      { items: { some: { product: { name: contains } } } },
+    ],
+  };
+}
+
 export async function listTransactions(query: TransactionQuery) {
-  const where: Prisma.TransactionWhereInput = {};
-
-  if (query.type) {
-    if (!Object.values(TransactionType).includes(query.type as TransactionType)) {
-      throw new AppError(400, "Невідомий тип операції");
-    }
-    where.type = query.type as TransactionType;
-  }
-
-  if (query.from || query.to) {
-    where.created_at = {
-      ...(query.from ? { gte: parseDateBoundary(query.from, false) } : {}),
-      ...(query.to ? { lte: parseDateBoundary(query.to, true) } : {}),
-    };
-  }
-
-  // Пошук за контрагентом: постачальник (INCOMING), клієнт (OUTGOING) або причина (WRITE_OFF/ADJUSTMENT)
-  if (query.search) {
-    where.OR = [
-      { supplier: { name: { contains: query.search, mode: "insensitive" } } },
-      { client_name: { contains: query.search, mode: "insensitive" } },
-      { reason: { contains: query.search, mode: "insensitive" } },
-    ];
-  }
-
-  if (query.product_id) {
-    where.items = { some: { product_id: query.product_id } };
-  }
-
-  const page = Math.max(1, Number(query.page) || 1);
+  const where: Prisma.TransactionWhereInput = {
+    created_at: dateRangeFilter(query),
+    type: parseChoice(Object.values(TransactionType), query.type, "Невідомий тип операції"),
+    user_id: query.user_id,
+    ...(query.search ? searchFilter(query.search) : {}),
+    ...(query.product_id ? { items: { some: { product_id: query.product_id } } } : {}),
+  };
+  const page = parsePage(query.page);
 
   const [total, transactions] = await Promise.all([
     prisma.transaction.count({ where }),
-    prisma.transaction.findMany({
-      where,
-      include: detailInclude,
-      orderBy: { created_at: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
+    prisma.transaction.findMany({ where, include: detailInclude, orderBy: { created_at: "desc" }, ...pageWindow(page) }),
   ]);
 
-  return {
-    items: transactions.map(serialize),
-    total,
-    page,
-    page_size: PAGE_SIZE,
-    total_pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
-  };
+  return paginate(transactions.map(presentTransaction), total, page);
 }
 
 export async function getTransactionById(id: string) {
   const transaction = await prisma.transaction.findUnique({ where: { id }, include: detailInclude });
   if (!transaction) {
-    throw new AppError(404, "Накладну не знайдено");
+    throw new AppError(404, "Документ не знайдено");
   }
-
-  const serialized = serialize(transaction);
-
-  // ADJUSTMENT не зберігає expected_qty на собі — воно живе на InventoryCheck,
-  // що лінкується назад через transaction_id. Підтягуємо для показу на накладній.
-  if (transaction.type === TransactionType.ADJUSTMENT) {
-    const check = await prisma.inventoryCheck.findUnique({ where: { transaction_id: id } });
-    if (check) {
-      return {
-        ...serialized,
-        inventory_check: {
-          expected_qty: check.expected_qty,
-          actual_qty: check.actual_qty,
-          difference: check.difference,
-        },
-      };
-    }
-  }
-
-  return { ...serialized, inventory_check: null };
+  return presentTransaction(transaction);
 }
