@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: warehouse-backend
+    name: tiger-tea-inventory-api
     runtime: docker
     rootDir: backend
     dockerfilePath: Dockerfile
@@ -11,11 +11,13 @@ services:
         value: production
       - key: JWT_EXPIRES_IN
         value: 8h
-      # Секрети нижче НЕ зберігаються в git (sync: false) — Render запитає їх
-      # значення один раз при створенні Blueprint і збереже лише у себе.
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
         sync: false
       - key: CORS_ORIGIN
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
         sync: false
