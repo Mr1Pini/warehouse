@@ -1,281 +1,389 @@
-import { TransactionType } from "@prisma/client";
+import { Prisma, TransactionType, Unit } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
-import { parseDateBoundary } from "../../lib/dates";
+import { DAY_MS, PeriodQuery, addDays, businessDate, parseDateBoundary, startOfBusinessDay } from "../../lib/dates";
+import { parseChoice } from "../../lib/http";
+import { ZERO, lineTotal, percentOf, roundMoney, sumAmounts } from "../../lib/quantities";
+import { transactionTypeValue, utcTimestamp } from "../../lib/sql";
 import { AppError } from "../../middleware/errorHandler";
+import { consumptionForecast, stockStatus } from "../products";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_PERIOD_DAYS = 30;
+const DEFAULT_FORECAST_DAYS = 14;
+const MAX_LOOKBACK_DAYS = 365;
+const DEFAULT_TOP_DRINKS = 10;
+const MAX_TOP_DRINKS = 50;
+const SHORTAGE_REASON = "Нестача при інвентаризації";
+const MISSING_REASON = "Без причини";
+const DAYS_PER_WEEK = 7;
+const GROUP_BY_OPTIONS = ["day", "week"] as const;
 
-function buildRange(from?: string, to?: string) {
-  if (!from && !to) return undefined;
+type GroupBy = (typeof GROUP_BY_OPTIONS)[number];
+
+interface Period {
+  from: Date;
+  to: Date;
+}
+
+interface SalesTotals {
+  revenue: Prisma.Decimal;
+  cost: Prisma.Decimal;
+  portions: number;
+}
+
+interface HourlySales extends SalesTotals {
+  hour: Date;
+}
+
+interface HourlyAmount {
+  hour: Date;
+  amount: Prisma.Decimal;
+}
+
+interface LossRow {
+  id: string;
+  name: string;
+  unit: Unit;
+  type: TransactionType;
+  reason: string | null;
+  quantity: Prisma.Decimal;
+  value: Prisma.Decimal;
+}
+
+interface ProductLoss {
+  id: string;
+  name: string;
+  unit: Unit;
+  quantity: Prisma.Decimal;
+  value: Prisma.Decimal;
+}
+
+const SALES_TOTALS = Prisma.sql`
+  COALESCE(SUM(si.price * si.quantity), 0) AS revenue,
+  COALESCE(SUM(si.unit_cost * si.quantity), 0) AS cost,
+  COALESCE(SUM(si.quantity), 0)::int AS portions`;
+
+function saleItemsWithin({ from, to }: Period): Prisma.Sql {
+  return Prisma.sql`
+    FROM "SaleItem" si
+    JOIN "Sale" s ON s.id = si.sale_id
+    WHERE s.created_at >= ${utcTimestamp(from)} AND s.created_at <= ${utcTimestamp(to)}`;
+}
+
+function stockItemsWithin({ from, to }: Period): Prisma.Sql {
+  return Prisma.sql`
+    FROM "TransactionItem" ti
+    JOIN "Transaction" t ON t.id = ti.transaction_id
+    WHERE t.created_at >= ${utcTimestamp(from)} AND t.created_at <= ${utcTimestamp(to)}`;
+}
+
+function resolvePeriod(query: PeriodQuery): Period {
+  const to = query.to ? parseDateBoundary(query.to, true) : new Date();
+  const from = query.from
+    ? parseDateBoundary(query.from, false)
+    : startOfBusinessDay(addDays(businessDate(to), -(DEFAULT_PERIOD_DAYS - 1)));
+  if (from > to) {
+    throw new AppError(400, "Початок періоду пізніше за кінець");
+  }
+  return { from, to };
+}
+
+function clampDays(value: string | undefined, fallback: number) {
+  return Math.min(MAX_LOOKBACK_DAYS, Math.max(1, Math.floor(Number(value)) || fallback));
+}
+
+function daysAgo(days: number): Date {
+  return new Date(Date.now() - days * DAY_MS);
+}
+
+async function stockValueByType(type: TransactionType, period: Period, onlyNegative = false): Promise<Prisma.Decimal> {
+  const [row] = await prisma.$queryRaw<{ value: Prisma.Decimal }[]>`
+    SELECT COALESCE(SUM(ABS(ti.quantity) * ti.price), 0) AS value
+    ${stockItemsWithin(period)}
+      AND t.type = ${transactionTypeValue(type)}
+      ${onlyNegative ? Prisma.sql`AND ti.quantity < 0` : Prisma.empty}`;
+  return row.value;
+}
+
+async function salesTotals(period: Period): Promise<SalesTotals> {
+  const [row] = await prisma.$queryRaw<SalesTotals[]>`SELECT ${SALES_TOTALS} ${saleItemsWithin(period)}`;
+  return row;
+}
+
+export async function getSummary(query: PeriodQuery) {
+  const period = resolvePeriod(query);
+  const { from, to } = period;
+
+  const [{ revenue, cost, portions }, salesCount, purchases, writeOffs, shortages] = await Promise.all([
+    salesTotals(period),
+    prisma.sale.count({ where: { created_at: { gte: from, lte: to } } }),
+    stockValueByType(TransactionType.INCOMING, period),
+    stockValueByType(TransactionType.WRITE_OFF, period),
+    stockValueByType(TransactionType.ADJUSTMENT, period, true),
+  ]);
+
+  const losses = writeOffs.add(shortages);
+
   return {
-    ...(from ? { gte: parseDateBoundary(from, false) } : {}),
-    ...(to ? { lte: parseDateBoundary(to, true) } : {}),
+    from,
+    to,
+    revenue: roundMoney(revenue),
+    cost_of_goods: roundMoney(cost),
+    gross_profit: roundMoney(revenue.sub(cost)),
+    food_cost_percent: percentOf(cost, revenue),
+    portions,
+    sales_count: salesCount,
+    purchases: roundMoney(purchases),
+    write_off_value: roundMoney(writeOffs),
+    inventory_shortage_value: roundMoney(shortages),
+    losses: roundMoney(losses),
+    losses_percent: percentOf(losses, revenue),
   };
 }
 
-/** Топ товарів за оборотом: SUM(quantity × price) по OUTGOING-позиціях періоду. */
-export async function getTopProducts(query: { from?: string; to?: string; limit?: string }) {
-  const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
-
-  const items = await prisma.transactionItem.findMany({
-    where: {
-      transaction: { type: TransactionType.OUTGOING, created_at: buildRange(query.from, query.to) },
-    },
-    select: {
-      quantity: true,
-      price: true,
-      product: { select: { id: true, sku: true, name: true, category: true } },
-    },
-  });
-
-  const byProduct = new Map<
-    string,
-    { id: string; sku: string; name: string; category: string; units_sold: number; revenue: number }
-  >();
-
-  for (const item of items) {
-    const current = byProduct.get(item.product.id) ?? {
-      ...item.product,
-      units_sold: 0,
-      revenue: 0,
-    };
-    current.units_sold += item.quantity;
-    current.revenue += Number(item.price) * item.quantity;
-    byProduct.set(item.product.id, current);
-  }
-
-  return [...byProduct.values()].sort((a, b) => b.revenue - a.revenue).slice(0, limit);
+function weekStart(isoDate: string): string {
+  const weekday = (new Date(`${isoDate}T00:00:00Z`).getUTCDay() + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK;
+  return addDays(isoDate, -weekday);
 }
 
-/** Товари без жодного продажу за останні N днів (неліквід). */
-export async function getStaleProducts(query: { days?: string }) {
-  const days = Math.max(1, Number(query.days) || 30);
-  const since = new Date(Date.now() - days * DAY_MS);
+function dayKey(day: string, groupBy: GroupBy): string {
+  return groupBy === "week" ? weekStart(day) : day;
+}
 
-  const soldItems = await prisma.transactionItem.findMany({
-    where: { transaction: { type: TransactionType.OUTGOING } },
-    select: { product_id: true, transaction: { select: { created_at: true } } },
-  });
+function emptyBuckets<T>({ from, to }: Period, groupBy: GroupBy, create: () => T): Map<string, T> {
+  const buckets = new Map<string, T>();
+  const lastDay = businessDate(to);
+  for (let day = businessDate(from); day <= lastDay; day = addDays(day, 1)) {
+    const key = dayKey(day, groupBy);
+    if (!buckets.has(key)) {
+      buckets.set(key, create());
+    }
+  }
+  return buckets;
+}
 
-  const lastSaleByProduct = new Map<string, Date>();
-  for (const item of soldItems) {
-    const previous = lastSaleByProduct.get(item.product_id);
-    if (!previous || item.transaction.created_at > previous) {
-      lastSaleByProduct.set(item.product_id, item.transaction.created_at);
+function sortedBuckets<T>(buckets: Map<string, T>): [string, T][] {
+  return [...buckets.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+function resolveGroupBy(value?: string): GroupBy {
+  return parseChoice(GROUP_BY_OPTIONS, value, "groupBy має бути day або week") ?? "day";
+}
+
+export async function getSalesTrend(query: PeriodQuery & { groupBy?: string }) {
+  const groupBy = resolveGroupBy(query.groupBy);
+  const period = resolvePeriod(query);
+
+  const rows = await prisma.$queryRaw<HourlySales[]>`
+    SELECT date_trunc('hour', s.created_at) AS hour, ${SALES_TOTALS}
+    ${saleItemsWithin(period)}
+    GROUP BY 1`;
+
+  const buckets = emptyBuckets(period, groupBy, (): SalesTotals => ({ revenue: ZERO, cost: ZERO, portions: 0 }));
+  for (const row of rows) {
+    const bucket = buckets.get(dayKey(businessDate(row.hour), groupBy));
+    if (!bucket) {
+      continue;
+    }
+    bucket.revenue = bucket.revenue.add(row.revenue);
+    bucket.cost = bucket.cost.add(row.cost);
+    bucket.portions += row.portions;
+  }
+
+  const points = sortedBuckets(buckets).map(([key, bucket]) => ({
+    period: key,
+    revenue: roundMoney(bucket.revenue),
+    cost: roundMoney(bucket.cost),
+    portions: bucket.portions,
+  }));
+
+  return {
+    group_by: groupBy,
+    from: period.from,
+    to: period.to,
+    total_revenue: sumAmounts(points.map((point) => point.revenue)),
+    total_cost: sumAmounts(points.map((point) => point.cost)),
+    total_portions: points.reduce((sum, point) => sum + point.portions, 0),
+    points,
+  };
+}
+
+export async function getPurchasesTrend(query: PeriodQuery & { groupBy?: string }) {
+  const groupBy = resolveGroupBy(query.groupBy);
+  const period = resolvePeriod(query);
+
+  const rows = await prisma.$queryRaw<HourlyAmount[]>`
+    SELECT date_trunc('hour', t.created_at) AS hour, SUM(ti.quantity * ti.price) AS amount
+    ${stockItemsWithin(period)}
+      AND t.type = ${transactionTypeValue(TransactionType.INCOMING)}
+    GROUP BY 1`;
+
+  const buckets = emptyBuckets(period, groupBy, () => ZERO);
+  for (const row of rows) {
+    const key = dayKey(businessDate(row.hour), groupBy);
+    const amount = buckets.get(key);
+    if (amount) {
+      buckets.set(key, amount.add(row.amount));
     }
   }
 
-  const products = await prisma.product.findMany({
-    where: { is_active: true },
-    select: { id: true, sku: true, name: true, category: true, quantity: true, purchase_price: true },
-    orderBy: { name: "asc" },
-  });
+  const points = sortedBuckets(buckets).map(([key, amount]) => ({ period: key, amount: roundMoney(amount) }));
+
+  return {
+    group_by: groupBy,
+    from: period.from,
+    to: period.to,
+    total_amount: sumAmounts(points.map((point) => point.amount)),
+    points,
+  };
+}
+
+export async function getTopDrinks(query: PeriodQuery & { limit?: string }) {
+  const period = resolvePeriod(query);
+  const limit = Math.min(MAX_TOP_DRINKS, Math.max(1, Math.floor(Number(query.limit)) || DEFAULT_TOP_DRINKS));
+
+  const drinks = await prisma.$queryRaw<(SalesTotals & { id: string; name: string; category: string })[]>`
+    SELECT m.id, m.name, m.category, totals.portions, totals.revenue, totals.cost
+    FROM (
+      SELECT si.menu_item_id, ${SALES_TOTALS}
+      ${saleItemsWithin(period)}
+      GROUP BY si.menu_item_id
+    ) totals
+    JOIN "MenuItem" m ON m.id = totals.menu_item_id
+    ORDER BY totals.revenue DESC, m.name ASC
+    LIMIT ${limit}`;
+
+  return drinks.map((drink) => ({
+    ...drink,
+    revenue: roundMoney(drink.revenue),
+    cost: roundMoney(drink.cost),
+    profit: roundMoney(drink.revenue.sub(drink.cost)),
+    food_cost_percent: percentOf(drink.cost, drink.revenue),
+  }));
+}
+
+function runsOutOn(daysLeft: number | null): string | null {
+  return daysLeft === null ? null : businessDate(new Date(Date.now() + daysLeft * DAY_MS));
+}
+
+export async function getStockForecast(query: { days?: string }) {
+  const days = clampDays(query.days, DEFAULT_FORECAST_DAYS);
+
+  const [products, consumed] = await Promise.all([
+    prisma.product.findMany({ where: { is_active: true }, orderBy: { name: "asc" } }),
+    prisma.transactionItem.groupBy({
+      by: ["product_id"],
+      where: { transaction: { type: TransactionType.CONSUMPTION, created_at: { gte: daysAgo(days) } } },
+      _sum: { quantity: true },
+    }),
+  ]);
+
+  const consumedByProduct = new Map(consumed.map((row) => [row.product_id, row._sum.quantity ?? ZERO]));
 
   return {
     days,
     items: products
-      .filter((product) => {
-        const lastSale = lastSaleByProduct.get(product.id);
-        return !lastSale || lastSale < since;
-      })
       .map((product) => {
-        const lastSale = lastSaleByProduct.get(product.id) ?? null;
+        const forecast = consumptionForecast(product.quantity, consumedByProduct.get(product.id) ?? ZERO, days);
         return {
           id: product.id,
           sku: product.sku,
           name: product.name,
           category: product.category,
-          quantity: product.quantity,
-          stock_value: Number(product.purchase_price) * product.quantity,
-          last_sale_at: lastSale,
-          days_without_sale: lastSale
-            ? Math.floor((Date.now() - lastSale.getTime()) / DAY_MS)
-            : null,
+          unit: product.unit,
+          quantity: product.quantity.toNumber(),
+          min_threshold: product.min_threshold.toNumber(),
+          par_level: product.par_level.toNumber(),
+          status: stockStatus(product),
+          ...forecast,
+          runs_out_on: runsOutOn(forecast.days_left),
         };
-      }),
+      })
+      .sort((a, b) => (a.days_left ?? Number.POSITIVE_INFINITY) - (b.days_left ?? Number.POSITIVE_INFINITY)),
   };
 }
 
-function bucketKey(date: Date, groupBy: "day" | "week"): string {
-  const copy = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
-  if (groupBy === "week") {
-    // ISO-тиждень: зсуваємо до понеділка (getUTCDay(): 0 = неділя)
-    const weekday = (copy.getUTCDay() + 6) % 7;
-    copy.setUTCDate(copy.getUTCDate() - weekday);
-  }
-  return copy.toISOString().slice(0, 10);
-}
+export async function getStaleProducts(query: { days?: string }) {
+  const days = clampDays(query.days, DEFAULT_PERIOD_DAYS);
+  const since = daysAgo(days);
 
-/**
- * Динаміка по днях/тижнях для одного типу транзакцій. Порожні періоди
- * заповнюються нулями. Той самий рушій обслуговує і продажі (OUTGOING —
- * "Динаміка продажів"), і закупівлі (INCOMING — "Динаміка витрат"): поля
- * revenue/total_revenue в обох випадках означають "сума quantity × price
- * по позиціях цього типу", просто фронтенд підписує їх по-різному.
- */
-async function getTransactionTrend(
-  type: TransactionType,
-  query: { from?: string; to?: string; groupBy?: string },
-) {
-  const groupBy = query.groupBy === "week" ? "week" : "day";
-  if (query.groupBy && query.groupBy !== "day" && query.groupBy !== "week") {
-    throw new AppError(400, "groupBy має бути day або week");
-  }
-
-  const to = query.to ? parseDateBoundary(query.to, true) : new Date();
-  const from = query.from ? parseDateBoundary(query.from, false) : new Date(to.getTime() - 29 * DAY_MS);
-
-  const items = await prisma.transactionItem.findMany({
-    where: {
-      transaction: { type, created_at: { gte: from, lte: to } },
-    },
-    select: {
-      quantity: true,
-      price: true,
-      transaction_id: true,
-      transaction: { select: { created_at: true } },
-    },
-  });
-
-  const buckets = new Map<string, { revenue: number; units: number; orders: Set<string> }>();
-
-  for (
-    let cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
-    cursor <= to;
-    cursor = new Date(cursor.getTime() + DAY_MS)
-  ) {
-    const key = bucketKey(cursor, groupBy);
-    if (!buckets.has(key)) {
-      buckets.set(key, { revenue: 0, units: 0, orders: new Set() });
-    }
-  }
-
-  for (const item of items) {
-    const key = bucketKey(item.transaction.created_at, groupBy);
-    const bucket = buckets.get(key) ?? { revenue: 0, units: 0, orders: new Set<string>() };
-    bucket.revenue += Number(item.price) * item.quantity;
-    bucket.units += item.quantity;
-    bucket.orders.add(item.transaction_id);
-    buckets.set(key, bucket);
-  }
-
-  const points = [...buckets.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([period, bucket]) => ({
-      period,
-      revenue: bucket.revenue,
-      units: bucket.units,
-      orders: bucket.orders.size,
-    }));
-
-  return {
-    group_by: groupBy,
-    from: from.toISOString(),
-    to: to.toISOString(),
-    total_revenue: points.reduce((sum, point) => sum + point.revenue, 0),
-    total_units: points.reduce((sum, point) => sum + point.units, 0),
-    points,
-  };
-}
-
-export async function getSalesTrend(query: { from?: string; to?: string; groupBy?: string }) {
-  return getTransactionTrend(TransactionType.OUTGOING, query);
-}
-
-export async function getExpensesTrend(query: { from?: string; to?: string; groupBy?: string }) {
-  return getTransactionTrend(TransactionType.INCOMING, query);
-}
-
-/** Маржа (selling_price − purchase_price) по товарах і в розрізі категорій. */
-export async function getMargin() {
-  const products = await prisma.product.findMany({
-    where: { is_active: true },
-    select: {
-      id: true,
-      sku: true,
-      name: true,
-      category: true,
-      purchase_price: true,
-      selling_price: true,
-      quantity: true,
-    },
-    orderBy: { name: "asc" },
-  });
-
-  const items = products.map((product) => {
-    const purchase = Number(product.purchase_price);
-    const selling = Number(product.selling_price);
-    const margin = selling - purchase;
-    return {
-      id: product.id,
-      sku: product.sku,
-      name: product.name,
-      category: product.category,
-      purchase_price: purchase,
-      selling_price: selling,
-      margin,
-      margin_percent: purchase > 0 ? (margin / purchase) * 100 : 0,
-      quantity: product.quantity,
-    };
-  });
-
-  const byCategory = new Map<string, { category: string; products: number; margin_sum: number; percent_sum: number }>();
-
-  for (const item of items) {
-    const current = byCategory.get(item.category) ?? {
-      category: item.category,
-      products: 0,
-      margin_sum: 0,
-      percent_sum: 0,
-    };
-    current.products += 1;
-    current.margin_sum += item.margin;
-    current.percent_sum += item.margin_percent;
-    byCategory.set(item.category, current);
-  }
-
-  const categories = [...byCategory.values()]
-    .map((entry) => ({
-      category: entry.category,
-      products: entry.products,
-      avg_margin: entry.margin_sum / entry.products,
-      avg_margin_percent: entry.percent_sum / entry.products,
-    }))
-    .sort((a, b) => b.avg_margin_percent - a.avg_margin_percent);
-
-  return { products: items, categories };
-}
-
-/**
- * Фінансове зведення для KPI-карток дашборду:
- * - expenses ("Витрати") — усе витрачене на закупівлю: SUM(quantity × price) по INCOMING;
- * - revenue ("Прибуток" за термінологією користувача) — усе виручене з продажів:
- *   SUM(quantity × price) по OUTGOING.
- * Маржу (продаж мінус собівартість) свідомо не рахуємо тут: TransactionItem не
- * зберігає собівартість на момент продажу, тому таке число було б лише
- * наближенням за поточною purchase_price, а не історично точною маржею.
- */
-export async function getFinancialSummary(query: { from?: string; to?: string }) {
-  const range = buildRange(query.from, query.to);
-
-  const [incomingItems, outgoingItems] = await Promise.all([
-    prisma.transactionItem.findMany({
-      where: { transaction: { type: TransactionType.INCOMING, created_at: range } },
-      select: { quantity: true, price: true },
-    }),
-    prisma.transactionItem.findMany({
-      where: { transaction: { type: TransactionType.OUTGOING, created_at: range } },
-      select: { quantity: true, price: true },
-    }),
+  const [products, lastUse] = await Promise.all([
+    prisma.product.findMany({ where: { is_active: true, quantity: { gt: 0 } }, orderBy: { name: "asc" } }),
+    prisma.$queryRaw<{ product_id: string; last_used_at: Date }[]>`
+      SELECT ti.product_id, MAX(t.created_at) AS last_used_at
+      FROM "TransactionItem" ti
+      JOIN "Transaction" t ON t.id = ti.transaction_id
+      WHERE t.type = ${transactionTypeValue(TransactionType.CONSUMPTION)}
+      GROUP BY ti.product_id`,
   ]);
 
-  const expenses = incomingItems.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
-  const revenue = outgoingItems.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const lastUseByProduct = new Map(lastUse.map((row) => [row.product_id, row.last_used_at]));
 
-  return { expenses, revenue };
+  return {
+    days,
+    items: products.flatMap((product) => {
+      const lastUsedAt = lastUseByProduct.get(product.id) ?? null;
+      if (lastUsedAt && lastUsedAt >= since) {
+        return [];
+      }
+      return [
+        {
+          id: product.id,
+          sku: product.sku,
+          name: product.name,
+          category: product.category,
+          unit: product.unit,
+          quantity: product.quantity.toNumber(),
+          stock_value: lineTotal(product.quantity, product.purchase_price),
+          last_used_at: lastUsedAt,
+          days_without_use: lastUsedAt ? Math.floor((Date.now() - lastUsedAt.getTime()) / DAY_MS) : null,
+        },
+      ];
+    }),
+  };
 }
 
-/** Постачальники за кешованим rating (розділ 4.1), від кращого до гіршого. */
+export async function getLosses(query: PeriodQuery) {
+  const period = resolvePeriod(query);
+
+  const rows = await prisma.$queryRaw<LossRow[]>`
+    SELECT p.id, p.name, p.unit, losses.type, losses.reason, losses.quantity, losses.value
+    FROM (
+      SELECT ti.product_id, t.type, t.reason, SUM(ABS(ti.quantity)) AS quantity, SUM(ABS(ti.quantity) * ti.price) AS value
+      ${stockItemsWithin(period)}
+        AND (
+          t.type = ${transactionTypeValue(TransactionType.WRITE_OFF)}
+          OR (t.type = ${transactionTypeValue(TransactionType.ADJUSTMENT)} AND ti.quantity < 0)
+        )
+      GROUP BY ti.product_id, t.type, t.reason
+    ) losses
+    JOIN "Product" p ON p.id = losses.product_id`;
+
+  const byReason = new Map<string, Prisma.Decimal>();
+  const byProduct = new Map<string, ProductLoss>();
+
+  for (const { type, reason, quantity, value, ...item } of rows) {
+    const label = type === TransactionType.ADJUSTMENT ? SHORTAGE_REASON : reason ?? MISSING_REASON;
+    byReason.set(label, (byReason.get(label) ?? ZERO).add(value));
+
+    const product = byProduct.get(item.id) ?? { ...item, quantity: ZERO, value: ZERO };
+    product.quantity = product.quantity.add(quantity);
+    product.value = product.value.add(value);
+    byProduct.set(item.id, product);
+  }
+
+  return {
+    from: period.from,
+    to: period.to,
+    total: roundMoney([...byReason.values()].reduce((sum, value) => sum.add(value), ZERO)),
+    by_reason: [...byReason.entries()]
+      .map(([reason, value]) => ({ reason, value: roundMoney(value) }))
+      .sort((a, b) => b.value - a.value),
+    by_product: [...byProduct.values()]
+      .map((product) => ({ ...product, quantity: product.quantity.toNumber(), value: roundMoney(product.value) }))
+      .sort((a, b) => b.value - a.value),
+  };
+}
+
 export async function getSuppliersRating() {
   const suppliers = await prisma.supplier.findMany({
     select: {
@@ -288,11 +396,26 @@ export async function getSuppliersRating() {
     orderBy: { rating: { sort: "desc", nulls: "last" } },
   });
 
-  return suppliers.map((supplier) => ({
-    id: supplier.id,
-    name: supplier.name,
-    contact_info: supplier.contact_info,
-    rating: supplier.rating,
-    deliveries: supplier._count.transactions,
-  }));
+  return suppliers.map(({ _count, ...supplier }) => ({ ...supplier, deliveries: _count.transactions }));
+}
+
+export interface IngredientConsumption {
+  product: { id: string; sku: string; name: string; unit: Unit };
+  quantity: Prisma.Decimal;
+  value: Prisma.Decimal;
+}
+
+export async function getIngredientConsumption(query: PeriodQuery): Promise<IngredientConsumption[]> {
+  const rows = await prisma.$queryRaw<(IngredientConsumption["product"] & { quantity: Prisma.Decimal; value: Prisma.Decimal })[]>`
+    SELECT p.id, p.sku, p.name, p.unit, consumed.quantity, consumed.value
+    FROM (
+      SELECT ti.product_id, SUM(ti.quantity) AS quantity, SUM(ti.quantity * ti.price) AS value
+      ${stockItemsWithin(resolvePeriod(query))}
+        AND t.type = ${transactionTypeValue(TransactionType.CONSUMPTION)}
+      GROUP BY ti.product_id
+    ) consumed
+    JOIN "Product" p ON p.id = consumed.product_id
+    ORDER BY consumed.value DESC, p.name ASC`;
+
+  return rows.map(({ quantity, value, ...product }) => ({ product, quantity, value }));
 }

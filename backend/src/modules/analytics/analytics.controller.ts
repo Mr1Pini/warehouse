@@ -1,82 +1,52 @@
-import { NextFunction, Request, Response } from "express";
+import { asString, asyncHandler } from "../../lib/http";
 import * as analyticsService from "./analytics.service";
 
-const asString = (value: unknown) => (typeof value === "string" ? value : undefined);
+export const summaryHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await analyticsService.getSummary({ from: asString(req.query.from), to: asString(req.query.to) }));
+});
 
-export async function topProductsHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await analyticsService.getTopProducts({
+export const salesTrendHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(
+    await analyticsService.getSalesTrend({
+      from: asString(req.query.from),
+      to: asString(req.query.to),
+      groupBy: asString(req.query.groupBy),
+    }),
+  );
+});
+
+export const purchasesTrendHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(
+    await analyticsService.getPurchasesTrend({
+      from: asString(req.query.from),
+      to: asString(req.query.to),
+      groupBy: asString(req.query.groupBy),
+    }),
+  );
+});
+
+export const topDrinksHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(
+    await analyticsService.getTopDrinks({
       from: asString(req.query.from),
       to: asString(req.query.to),
       limit: asString(req.query.limit),
-    });
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
+    }),
+  );
+});
 
-export async function staleProductsHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await analyticsService.getStaleProducts({ days: asString(req.query.days) });
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
+export const stockForecastHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await analyticsService.getStockForecast({ days: asString(req.query.days) }));
+});
 
-export async function salesTrendHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await analyticsService.getSalesTrend({
-      from: asString(req.query.from),
-      to: asString(req.query.to),
-      groupBy: asString(req.query.groupBy),
-    });
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
+export const staleProductsHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await analyticsService.getStaleProducts({ days: asString(req.query.days) }));
+});
 
-export async function expensesTrendHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await analyticsService.getExpensesTrend({
-      from: asString(req.query.from),
-      to: asString(req.query.to),
-      groupBy: asString(req.query.groupBy),
-    });
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
+export const lossesHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await analyticsService.getLosses({ from: asString(req.query.from), to: asString(req.query.to) }));
+});
 
-export async function marginHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await analyticsService.getMargin();
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function financialSummaryHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await analyticsService.getFinancialSummary({
-      from: asString(req.query.from),
-      to: asString(req.query.to),
-    });
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function suppliersRatingHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await analyticsService.getSuppliersRating();
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
+export const suppliersRatingHandler = asyncHandler(async (_req, res) => {
+  res.status(200).json(await analyticsService.getSuppliersRating());
+});

@@ -1,27 +1,29 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate";
-import { requireRole } from "../../middleware/requireRole";
+import { MANAGEMENT, requireRole } from "../../middleware/requireRole";
 import {
-  expensesTrendHandler,
-  financialSummaryHandler,
-  marginHandler,
+  lossesHandler,
+  purchasesTrendHandler,
   salesTrendHandler,
   staleProductsHandler,
+  stockForecastHandler,
+  summaryHandler,
   suppliersRatingHandler,
-  topProductsHandler,
+  topDrinksHandler,
 } from "./analytics.controller";
 
 const router = Router();
+const management = requireRole(MANAGEMENT);
 
-// Аналітика / товарообіг — лише ADMIN/MANAGER (RBAC-матриця, розділ 5)
-router.use(authenticate, requireRole(["ADMIN", "MANAGER"]));
+router.use(authenticate);
 
-router.get("/top-products", topProductsHandler);
-router.get("/stale-products", staleProductsHandler);
-router.get("/sales-trend", salesTrendHandler);
-router.get("/expenses-trend", expensesTrendHandler);
-router.get("/margin", marginHandler);
-router.get("/financial-summary", financialSummaryHandler);
-router.get("/suppliers-rating", suppliersRatingHandler);
+router.get("/stock-forecast", stockForecastHandler);
+router.get("/summary", management, summaryHandler);
+router.get("/sales-trend", management, salesTrendHandler);
+router.get("/purchases-trend", management, purchasesTrendHandler);
+router.get("/top-drinks", management, topDrinksHandler);
+router.get("/stale-products", management, staleProductsHandler);
+router.get("/losses", management, lossesHandler);
+router.get("/suppliers-rating", management, suppliersRatingHandler);
 
 export default router;
