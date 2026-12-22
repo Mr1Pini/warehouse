@@ -1,14 +1,8 @@
-import { TransactionType } from "@prisma/client";
+import { BUSINESS_TIME_ZONE } from "../../lib/dates";
+import { formatAmount } from "../../lib/quantities";
+import { BRAND, ColumnKind, ReportCell, ReportDocument, ReportTable } from "./report-document";
 
-export const typeLabels: Record<TransactionType, string> = {
-  INCOMING: "Прихід",
-  OUTGOING: "Продаж",
-  WRITE_OFF: "Списання",
-  ADJUSTMENT: "Коригування",
-};
-
-// Дані потрапляють у розмітку — екрануємо все, що ввів користувач
-function escapeHtml(value: unknown): string {
+export function escapeHtml(value: unknown): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -17,298 +11,138 @@ function escapeHtml(value: unknown): string {
     .replace(/'/g, "&#39;");
 }
 
-export function money(value: number): string {
-  return value.toLocaleString("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const LOCALE = "uk-UA";
+
+const moneyFormatter = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dateFormatter = new Intl.DateTimeFormat(LOCALE, { timeZone: BUSINESS_TIME_ZONE });
+const dateTimeFormatter = new Intl.DateTimeFormat(LOCALE, {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: BUSINESS_TIME_ZONE,
+});
+
+export function formatMoney(value: number): string {
+  return moneyFormatter.format(value);
 }
 
 export function formatDateTime(value: Date | string): string {
-  return new Date(value).toLocaleString("uk-UA", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return dateTimeFormatter.format(new Date(value));
 }
 
-// Той самий візуальний підхід, що й у застосунку (розділ 8): Inter, акцент indigo-600,
-// тонкі розділювачі рядків, табличне вирівнювання чисел.
-function layout(title: string, body: string): string {
+export function formatDate(value: Date | string): string {
+  return dateFormatter.format(new Date(value));
+}
+
+const NUMERIC_KINDS: ColumnKind[] = ["quantity", "money", "count"];
+
+function formatCell(value: ReportCell, kind: ColumnKind = "text"): string {
+  if (value === null || value === "") {
+    return "-";
+  }
+  if (typeof value === "number") {
+    if (kind === "money") {
+      return formatMoney(value);
+    }
+    return formatAmount(value);
+  }
+  return value;
+}
+
+function tableHtml(table: ReportTable): string {
+  const header = table.columns
+    .map((column) => `<th${NUMERIC_KINDS.includes(column.kind ?? "text") ? ' class="num"' : ""}>${escapeHtml(column.label)}</th>`)
+    .join("");
+
+  const body =
+    table.rows.length === 0
+      ? `<tr><td colspan="${table.columns.length}" class="empty">${escapeHtml(table.empty)}</td></tr>`
+      : table.rows
+          .map((row) => {
+            const cells = row.cells
+              .map((cell, index) => {
+                const kind = table.columns[index]?.kind ?? "text";
+                const classes = [
+                  NUMERIC_KINDS.includes(kind) ? "num" : "",
+                  kind === "code" ? "code" : "",
+                ].filter(Boolean);
+                return `<td${classes.length ? ` class="${classes.join(" ")}"` : ""}>${escapeHtml(formatCell(cell, kind))}</td>`;
+              })
+              .join("");
+            return `<tr${row.tone ? ` class="${row.tone}"` : ""}>${cells}</tr>`;
+          })
+          .join("");
+
+  const footer = table.total
+    ? `<tfoot><tr><td colspan="${table.columns.length - 1}" class="num">${escapeHtml(table.total.label)}</td><td class="num">${formatMoney(table.total.value)}</td></tr></tfoot>`
+    : "";
+
+  return `${table.title ? `<h2>${escapeHtml(table.title)}</h2>` : ""}<table><thead><tr>${header}</tr></thead><tbody>${body}</tbody>${footer}</table>`;
+}
+
+const STYLES = `
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 12px; color: #0F2A21; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 2px solid #0F766E; }
+  h1 { font-size: 20px; font-weight: 700; margin: 0 0 4px; }
+  h2 { font-size: 14px; font-weight: 600; margin: 24px 0 8px; }
+  .subtitle { font-size: 12px; color: #4C6558; margin: 0; }
+  .brand { font-size: 14px; font-weight: 700; color: #0F766E; text-align: right; }
+  .badge { display: inline-block; margin-top: 8px; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #E6F4F1; color: #0F766E; }
+  dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 24px; margin: 0 0 24px; padding: 16px; border: 1px solid #DCEAE3; border-radius: 8px; background: #F7FAF8; }
+  dt { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #4C6558; margin: 0 0 2px; }
+  dd { margin: 0; font-weight: 500; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #4C6558; font-weight: 600; padding: 8px; border-bottom: 1px solid #DCEAE3; background: #EEF4F0; }
+  td { padding: 8px; border-bottom: 1px solid #EEF4F0; vertical-align: top; }
+  tfoot td { font-weight: 700; border-top: 1px solid #DCEAE3; border-bottom: none; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .code { font-family: "SF Mono", Consolas, monospace; font-size: 11px; color: #4C6558; }
+  tr.danger td { color: #B91C1C; }
+  tr.warning td { color: #B45309; }
+  .empty { text-align: center; padding: 24px; color: #4C6558; }
+  .signatures { display: grid; grid-template-columns: repeat(2, 1fr); gap: 32px; margin-top: 48px; }
+  .signature { border-top: 1px solid #0F2A21; padding-top: 4px; font-size: 10px; color: #4C6558; }
+  footer { margin-top: 32px; font-size: 10px; color: #93AC9E; }
+`;
+
+export function documentHtml(document: ReportDocument): string {
+  const meta = document.meta.length
+    ? `<dl>${document.meta
+        .map((item) => `<div><dt>${escapeHtml(item.label)}</dt><dd>${escapeHtml(item.value)}</dd></div>`)
+        .join("")}</dl>`
+    : "";
+
+  const signatures = document.signatures?.length
+    ? `<div class="signatures">${document.signatures
+        .map((label) => `<div class="signature">${escapeHtml(label)}</div>`)
+        .join("")}</div>`
+    : "";
+
   return `<!doctype html>
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<title>${escapeHtml(title)}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    padding: 32px 36px;
-    font-family: Inter, ui-sans-serif, system-ui, "Segoe UI", sans-serif;
-    font-size: 12px;
-    color: #0F2A21;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  .doc-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-  .doc-title { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
-  .doc-subtitle { font-size: 12px; color: #4C6558; margin: 0; }
-  .brand { font-size: 13px; font-weight: 600; color: #0F766E; }
-  .badge {
-    display: inline-block; padding: 3px 10px; border-radius: 999px;
-    font-size: 11px; font-weight: 600; background: #F0FDFA; color: #0F766E;
-  }
-  .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px;
-          padding: 14px 16px; border: 1px solid #DCEAE3; border-radius: 8px; background: #F7FAF8; }
-  .meta dt { font-size: 10px; text-transform: uppercase; letter-spacing: .03em; color: #4C6558; margin: 0 0 3px; }
-  .meta dd { font-size: 12px; margin: 0; color: #0F2A21; }
-  table { width: 100%; border-collapse: collapse; }
-  thead th {
-    text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .03em;
-    color: #4C6558; font-weight: 600; padding: 8px 10px; border-bottom: 1px solid #DCEAE3; background: #EEF4F0;
-  }
-  tbody td { padding: 8px 10px; border-bottom: 1px solid #EEF4F0; }
-  tbody tr:last-child td { border-bottom: 1px solid #DCEAE3; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .sku { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #4C6558; }
-  tfoot td { padding: 10px; font-weight: 600; }
-  .danger { color: #DC2626; font-weight: 600; }
-  .warning { color: #D97706; font-weight: 600; }
-  .muted { color: #4C6558; }
-  .footnote { margin-top: 24px; font-size: 10px; color: #93AC9E; }
-</style>
+<title>${escapeHtml(document.title)}</title>
+<style>${STYLES}</style>
 </head>
 <body>
-${body}
+<header>
+  <div>
+    <h1>${escapeHtml(document.title)}</h1>
+    <p class="subtitle">${escapeHtml(document.subtitle)}</p>
+  </div>
+  <div>
+    <div class="brand">${BRAND}</div>
+    ${document.badge ? `<span class="badge">${escapeHtml(document.badge)}</span>` : ""}
+  </div>
+</header>
+${meta}
+${document.tables.map(tableHtml).join("")}
+${signatures}
+<footer>${escapeHtml(document.footnote ?? "")} Сформовано ${escapeHtml(formatDateTime(new Date()))}</footer>
 </body>
 </html>`;
-}
-
-interface InvoiceItem {
-  product: { sku: string; name: string; category: string };
-  ordered_quantity: number | null;
-  quantity: number;
-  price: number;
-  total: number;
-}
-
-interface InvoiceData {
-  id: string;
-  type: TransactionType;
-  created_at: Date | string;
-  client_name: string | null;
-  reason: string | null;
-  user: { full_name: string };
-  supplier: { name: string } | null;
-  items: InvoiceItem[];
-  total_amount: number;
-  inventory_check?: { expected_qty: number; actual_qty: number; difference: number } | null;
-}
-
-export function invoiceHtml(transaction: InvoiceData): string {
-  const showOrdered = transaction.type === TransactionType.INCOMING;
-
-  const counterparty = transaction.supplier
-    ? { label: "Постачальник", value: transaction.supplier.name }
-    : transaction.client_name
-      ? { label: "Клієнт", value: transaction.client_name }
-      : { label: "Причина", value: transaction.reason ?? "—" };
-
-  const rows = transaction.items
-    .map((item) => {
-      const short = item.ordered_quantity !== null && item.quantity < item.ordered_quantity;
-      return `<tr>
-        <td><span class="sku">${escapeHtml(item.product.sku)}</span></td>
-        <td>${escapeHtml(item.product.name)}</td>
-        <td class="muted">${escapeHtml(item.product.category)}</td>
-        ${showOrdered ? `<td class="num">${item.ordered_quantity ?? "—"}</td>` : ""}
-        <td class="num${short ? " warning" : ""}">${item.quantity}${short ? " (недопоставка)" : ""}</td>
-        <td class="num">${money(item.price)}</td>
-        <td class="num">${money(item.total)}</td>
-      </tr>`;
-    })
-    .join("");
-
-  const columnCount = showOrdered ? 7 : 6;
-
-  const body = `
-<div class="doc-header">
-  <div>
-    <h1 class="doc-title">Накладна № ${escapeHtml(transaction.id.slice(0, 8).toUpperCase())}</h1>
-    <p class="doc-subtitle">${escapeHtml(formatDateTime(transaction.created_at))}</p>
-  </div>
-  <div style="text-align:right">
-    <div class="brand">Warehouse Management System</div>
-    <div style="margin-top:6px"><span class="badge">${escapeHtml(typeLabels[transaction.type])}</span></div>
-  </div>
-</div>
-
-<dl class="meta">
-  <div><dt>Тип операції</dt><dd>${escapeHtml(typeLabels[transaction.type])}</dd></div>
-  <div><dt>${escapeHtml(counterparty.label)}</dt><dd>${escapeHtml(counterparty.value)}</dd></div>
-  <div><dt>Оформив</dt><dd>${escapeHtml(transaction.user.full_name)}</dd></div>
-  ${
-    transaction.inventory_check
-      ? `<div><dt>Очікувалось</dt><dd>${transaction.inventory_check.expected_qty}</dd></div>
-  <div><dt>Фактично</dt><dd>${transaction.inventory_check.actual_qty}</dd></div>
-  <div><dt>Різниця</dt><dd class="${transaction.inventory_check.difference < 0 ? "danger" : "warning"}">${transaction.inventory_check.difference > 0 ? "+" : ""}${transaction.inventory_check.difference}</dd></div>`
-      : `<div><dt>Позицій</dt><dd>${transaction.items.length}</dd></div>`
-  }
-</dl>
-
-<table>
-  <thead>
-    <tr>
-      <th>SKU</th>
-      <th>Товар</th>
-      <th>Категорія</th>
-      ${showOrdered ? '<th class="num">Замовлено</th>' : ""}
-      <th class="num">Кількість</th>
-      <th class="num">Ціна</th>
-      <th class="num">Сума</th>
-    </tr>
-  </thead>
-  <tbody>${rows}</tbody>
-  <tfoot>
-    <tr>
-      <td colspan="${columnCount - 1}" class="num">Разом</td>
-      <td class="num">${money(transaction.total_amount)}</td>
-    </tr>
-  </tfoot>
-</table>
-
-<p class="footnote">Документ сформовано автоматично ${escapeHtml(formatDateTime(new Date()))}</p>`;
-
-  return layout(`Накладна ${transaction.id.slice(0, 8)}`, body);
-}
-
-export interface DeficitRow {
-  sku: string;
-  name: string;
-  category: string;
-  quantity: number;
-  min_threshold: number;
-  shortfall: number;
-  supplier_name: string | null;
-}
-
-export function deficitHtml(rows: DeficitRow[]): string {
-  const body = `
-<div class="doc-header">
-  <div>
-    <h1 class="doc-title">Дефіцитні товари</h1>
-    <p class="doc-subtitle">Позиції із залишком на рівні порогу або нижче · станом на ${escapeHtml(formatDateTime(new Date()))}</p>
-  </div>
-  <div style="text-align:right">
-    <div class="brand">Warehouse Management System</div>
-    <div style="margin-top:6px"><span class="badge">Позицій: ${rows.length}</span></div>
-  </div>
-</div>
-
-<table>
-  <thead>
-    <tr>
-      <th>SKU</th>
-      <th>Товар</th>
-      <th>Категорія</th>
-      <th>Постачальник</th>
-      <th class="num">Залишок</th>
-      <th class="num">Поріг</th>
-      <th class="num">Бракує</th>
-    </tr>
-  </thead>
-  <tbody>
-    ${
-      rows.length === 0
-        ? '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px">Дефіцитних позицій немає</td></tr>'
-        : rows
-            .map(
-              (row) => `<tr>
-        <td><span class="sku">${escapeHtml(row.sku)}</span></td>
-        <td>${escapeHtml(row.name)}</td>
-        <td class="muted">${escapeHtml(row.category)}</td>
-        <td class="muted">${escapeHtml(row.supplier_name ?? "—")}</td>
-        <td class="num danger">${row.quantity}</td>
-        <td class="num">${row.min_threshold}</td>
-        <td class="num danger">${row.shortfall}</td>
-      </tr>`,
-            )
-            .join("")
-    }
-  </tbody>
-</table>
-
-<p class="footnote">Звіт формується безпосередньо з поточних залишків товарів, а не з історії сповіщень.</p>`;
-
-  return layout("Дефіцитні товари", body);
-}
-
-export interface ActiveProductRow {
-  sku: string;
-  name: string;
-  category: string;
-  quantity: number;
-  min_threshold: number;
-  purchase_price: number;
-  selling_price: number;
-  supplier_name: string | null;
-  status: "ok" | "deficit";
-}
-
-export function activeProductsHtml(rows: ActiveProductRow[]): string {
-  const body = `
-<div class="doc-header">
-  <div>
-    <h1 class="doc-title">Активні товари</h1>
-    <p class="doc-subtitle">Повний перелік активних позицій каталогу · станом на ${escapeHtml(formatDateTime(new Date()))}</p>
-  </div>
-  <div style="text-align:right">
-    <div class="brand">Warehouse Management System</div>
-    <div style="margin-top:6px"><span class="badge">Позицій: ${rows.length}</span></div>
-  </div>
-</div>
-
-<table>
-  <thead>
-    <tr>
-      <th>SKU</th>
-      <th>Товар</th>
-      <th>Категорія</th>
-      <th>Постачальник</th>
-      <th class="num">Залишок</th>
-      <th class="num">Поріг</th>
-      <th class="num">Закупівля</th>
-      <th class="num">Продаж</th>
-      <th>Стан</th>
-    </tr>
-  </thead>
-  <tbody>
-    ${
-      rows.length === 0
-        ? '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px">Активних товарів немає</td></tr>'
-        : rows
-            .map(
-              (row) => `<tr>
-        <td><span class="sku">${escapeHtml(row.sku)}</span></td>
-        <td>${escapeHtml(row.name)}</td>
-        <td class="muted">${escapeHtml(row.category)}</td>
-        <td class="muted">${escapeHtml(row.supplier_name ?? "—")}</td>
-        <td class="num${row.status === "deficit" ? " danger" : ""}">${row.quantity}</td>
-        <td class="num">${row.min_threshold}</td>
-        <td class="num">${money(row.purchase_price)}</td>
-        <td class="num">${money(row.selling_price)}</td>
-        <td class="${row.status === "deficit" ? "danger" : ""}">${row.status === "deficit" ? "Дефіцит" : "У нормі"}</td>
-      </tr>`,
-            )
-            .join("")
-    }
-  </tbody>
-</table>
-
-<p class="footnote">Звіт містить усі активні (не деактивовані) товари каталогу.</p>`;
-
-  return layout("Активні товари", body);
 }

@@ -1,52 +1,60 @@
 import express from "express";
+import compression from "compression";
 import cors from "cors";
+import helmet from "helmet";
 import swaggerUi from "swagger-ui-express";
+import { env } from "./config/env";
 import { openApiSpec } from "./docs/openapi";
-import authRoutes from "./modules/auth/auth.routes";
-import usersRoutes from "./modules/users/users.routes";
-import suppliersRoutes from "./modules/suppliers/suppliers.routes";
-import productsRoutes from "./modules/products/products.routes";
-import transactionsRoutes from "./modules/transactions/transactions.routes";
-import inventoryRoutes from "./modules/inventory/inventory.routes";
-import notificationsRoutes from "./modules/notifications/notifications.routes";
-import analyticsRoutes from "./modules/analytics/analytics.routes";
-import reportsRoutes from "./modules/reports/reports.routes";
-import { errorHandler } from "./middleware/errorHandler";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+import { analyticsRouter } from "./modules/analytics";
+import { authRouter } from "./modules/auth";
+import { inventoryRouter } from "./modules/inventory";
+import { menuRouter } from "./modules/menu";
+import { notificationsRouter } from "./modules/notifications";
+import { productsRouter } from "./modules/products";
+import { purchaseOrdersRouter } from "./modules/purchase-orders";
+import { reportsRouter } from "./modules/reports";
+import { salesRouter } from "./modules/sales";
+import { suppliersRouter } from "./modules/suppliers";
+import { transactionsRouter } from "./modules/transactions";
+import { usersRouter } from "./modules/users";
+
+const JSON_BODY_LIMIT = "1mb";
+const EXPOSED_HEADERS = ["Content-Disposition"];
 
 const app = express();
 
-// Без CORS_ORIGIN (локальна розробка) — дозволити все, як і раніше.
-// З CORS_ORIGIN (прод) — лише перелічені домени фронтенду (через кому).
-const allowedOrigins = process.env.CORS_ORIGIN?.split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-
-app.use(cors(allowedOrigins && allowedOrigins.length > 0 ? { origin: allowedOrigins } : undefined));
-app.use(express.json());
+app.set("trust proxy", 1);
+app.use(helmet());
+app.use(compression());
+app.use(cors({ ...(env.CORS_ORIGIN.length > 0 ? { origin: env.CORS_ORIGIN } : {}), exposedHeaders: EXPOSED_HEADERS }));
+app.use(express.json({ limit: JSON_BODY_LIMIT }));
 
 app.get("/health", (_req, res) => res.status(200).json({ status: "ok" }));
-
-// Документація REST API (Swagger UI) + сира OpenAPI-специфікація
 app.get("/api-docs.json", (_req, res) => res.status(200).json(openApiSpec));
 app.use(
   "/api-docs",
   swaggerUi.serve,
   swaggerUi.setup(openApiSpec, {
-    customSiteTitle: "Warehouse API — документація",
+    customSiteTitle: "Tiger Tea Inventory API",
     swaggerOptions: { persistAuthorization: true, displayRequestDuration: true, tagsSorter: "alpha" },
   }),
 );
 
-app.use("/auth", authRoutes);
-app.use("/users", usersRoutes);
-app.use("/suppliers", suppliersRoutes);
-app.use("/products", productsRoutes);
-app.use("/transactions", transactionsRoutes);
-app.use("/inventory", inventoryRoutes);
-app.use("/notifications", notificationsRoutes);
-app.use("/analytics", analyticsRoutes);
-app.use("/reports", reportsRoutes);
+app.use(reportsRouter);
+app.use("/auth", authRouter);
+app.use("/users", usersRouter);
+app.use("/suppliers", suppliersRouter);
+app.use("/products", productsRouter);
+app.use("/menu", menuRouter);
+app.use("/sales", salesRouter);
+app.use("/transactions", transactionsRouter);
+app.use("/inventory", inventoryRouter);
+app.use("/purchase-orders", purchaseOrdersRouter);
+app.use("/notifications", notificationsRouter);
+app.use("/analytics", analyticsRouter);
 
+app.use(notFoundHandler);
 app.use(errorHandler);
 
 export default app;

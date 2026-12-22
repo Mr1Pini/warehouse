@@ -1,20 +1,10 @@
-import { NextFunction, Request, Response } from "express";
+import { asyncHandler } from "../../lib/http";
 import * as authService from "./auth.service";
 
-export async function registerHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await authService.register(req.body);
-    res.status(201).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
+export const loginHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await authService.login(req.body));
+});
 
-export async function loginHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const result = await authService.login(req.body);
-    res.status(200).json(result);
-  } catch (err) {
-    next(err);
-  }
-}
+export const meHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await authService.getCurrentUser(req.user!.userId));
+});

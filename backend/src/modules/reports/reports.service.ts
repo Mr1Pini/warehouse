@@ -1,340 +1,426 @@
-import ExcelJS from "exceljs";
+import { Prisma, PurchaseOrderStatus, Role, TransactionType, Unit } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
-import { parseDateBoundary } from "../../lib/dates";
+import { PeriodQuery, dateRangeFilter } from "../../lib/dates";
+import { isValidEan13 } from "../../lib/ean13";
+import { ZERO, lineTotal, roundMoney, sumAmounts, unitLabels } from "../../lib/quantities";
+import { JwtPayload } from "../../middleware/authenticate";
 import { AppError } from "../../middleware/errorHandler";
-import { getSalesTrend, getTopProducts } from "../analytics/analytics.service";
-import { getTransactionById } from "../transactions/transactions.service";
-import {
-  ActiveProductRow,
-  DeficitRow,
-  activeProductsHtml,
-  deficitHtml,
-  formatDateTime,
-  invoiceHtml,
-  typeLabels,
-} from "./reports.templates";
+import { getIngredientConsumption, getSalesTrend, getSummary, getTopDrinks } from "../analytics";
+import { getSessionById } from "../inventory";
+import { StockStatus, stockStatus } from "../products";
+import { getOrderById, orderNumber } from "../purchase-orders";
+import { getTransactionById } from "../transactions";
+import { Label } from "./labels.template";
+import { ReportColumn, ReportDocument, ReportRow, RowTone } from "./report-document";
+import { formatDate, formatDateTime, formatMoney } from "./reports.templates";
 
-const ACCENT = "FF0F766E"; // teal-700 — той самий акцент, що й у застосунку
-const HEADER_TEXT = "FFFFFFFF";
-const MONEY_FORMAT = '#,##0.00';
+const DOCUMENT_NUMBER_LENGTH = 8;
+const EMPTY_DOCUMENT = "Позицій немає";
+const TOTAL_LABEL = "Разом";
 
-async function renderPdf(html: string): Promise<Buffer> {
-  // puppeteer постачається лише як ESM, а бекенд компілюється в CommonJS —
-  // динамічний import() єдиний спосіб підключити його без переведення
-  // всього проєкту на ESM.
-  const { default: puppeteer } = await import("puppeteer");
+const PRODUCT_COLUMNS: ReportColumn[] = [
+  { label: "Артикул", kind: "code", width: 14 },
+  { label: "Позиція" },
+  { label: "Од.", kind: "code", width: 6 },
+];
 
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
-  });
-
-  try {
-    const page = await browser.newPage();
-    // "load", а не "networkidle0": якщо Google Fonts недоступні, рендер не зависає —
-    // шаблон просто відмальовується системним sans-serif із фолбека.
-    await page.setContent(html, { waitUntil: "load", timeout: 15000 });
-    const pdf = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: { top: "12mm", bottom: "12mm", left: "10mm", right: "10mm" },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
-  }
+interface ProductCells {
+  sku: string;
+  name: string;
+  unit: Unit;
 }
 
-function styleHeaderRow(row: ExcelJS.Row) {
-  row.font = { bold: true, color: { argb: HEADER_TEXT } };
-  row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: ACCENT } };
-  row.alignment = { vertical: "middle" };
-  row.height = 20;
+function productCells(product: ProductCells): string[] {
+  return [product.sku, product.name, unitLabels[product.unit]];
 }
 
-async function toBuffer(workbook: ExcelJS.Workbook): Promise<Buffer> {
-  return Buffer.from(await workbook.xlsx.writeBuffer());
+const transactionTypeLabels: Record<TransactionType, string> = {
+  INCOMING: "Прихід",
+  CONSUMPTION: "Витрата на продаж",
+  WRITE_OFF: "Списання",
+  ADJUSTMENT: "Коригування",
+};
+
+const transactionTitles: Record<TransactionType, string> = {
+  INCOMING: "Прибуткова накладна",
+  CONSUMPTION: "Витрата інгредієнтів на продаж",
+  WRITE_OFF: "Акт списання",
+  ADJUSTMENT: "Акт коригування залишків",
+};
+
+const orderStatusLabels: Record<PurchaseOrderStatus, string> = {
+  DRAFT: "Чернетка",
+  SENT: "Надіслано",
+  RECEIVED: "Отримано",
+  CANCELLED: "Скасовано",
+};
+
+const roleLabels: Record<Role, string> = {
+  ADMIN: "Адміністратор",
+  MANAGER: "Менеджер",
+  BARISTA: "Бариста",
+};
+
+const stockStatusLabels: Record<StockStatus, string> = { DEFICIT: "Дефіцит", REORDER: "Дозамовити", OK: "У нормі" };
+
+export function documentNumber(id: string): string {
+  return id.slice(0, DOCUMENT_NUMBER_LENGTH).toUpperCase();
 }
 
-function createWorkbook(): ExcelJS.Workbook {
-  const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Warehouse Management System";
-  workbook.created = new Date();
-  return workbook;
-}
-
-export async function getInvoiceForExport(id: string) {
-  return getTransactionById(id);
-}
-
-export async function invoicePdf(id: string): Promise<Buffer> {
+export async function transactionDocument(id: string, requester: JwtPayload): Promise<ReportDocument> {
   const transaction = await getTransactionById(id);
-  return renderPdf(invoiceHtml(transaction));
-}
-
-export async function invoiceExcel(id: string): Promise<Buffer> {
-  const transaction = await getTransactionById(id);
-  const showOrdered = transaction.type === "INCOMING";
-
-  const workbook = createWorkbook();
-  const sheet = workbook.addWorksheet("Накладна");
-
-  sheet.addRow([`Накладна № ${transaction.id.slice(0, 8).toUpperCase()}`]).font = {
-    bold: true,
-    size: 14,
-  };
-  sheet.addRow(["Тип операції", typeLabels[transaction.type]]);
-  sheet.addRow(["Дата", formatDateTime(transaction.created_at)]);
-  sheet.addRow(["Оформив", transaction.user.full_name]);
-  if (transaction.supplier) sheet.addRow(["Постачальник", transaction.supplier.name]);
-  if (transaction.client_name) sheet.addRow(["Клієнт", transaction.client_name]);
-  if (transaction.reason) sheet.addRow(["Причина", transaction.reason]);
-  if (transaction.inventory_check) {
-    sheet.addRow(["Очікувалось", transaction.inventory_check.expected_qty]);
-    sheet.addRow(["Фактично", transaction.inventory_check.actual_qty]);
-    sheet.addRow([
-      "Різниця",
-      transaction.inventory_check.difference > 0
-        ? `+${transaction.inventory_check.difference}`
-        : transaction.inventory_check.difference,
-    ]);
+  if (requester.role === Role.BARISTA && transaction.user.id !== requester.userId) {
+    throw new AppError(403, "Бариста може завантажити лише власні документи");
   }
-  sheet.addRow([]);
+  const isIncoming = transaction.type === TransactionType.INCOMING;
 
-  const header = ["SKU", "Товар", "Категорія"];
-  if (showOrdered) header.push("Замовлено");
-  header.push("Кількість", "Ціна", "Сума");
-  styleHeaderRow(sheet.addRow(header));
-
-  for (const item of transaction.items) {
-    const row: (string | number)[] = [item.product.sku, item.product.name, item.product.category];
-    if (showOrdered) row.push(item.ordered_quantity ?? 0);
-    row.push(item.quantity, item.price, item.total);
-    sheet.addRow(row);
+  const meta = [
+    { label: "Тип операції", value: transactionTypeLabels[transaction.type] },
+    { label: "Оформив", value: transaction.user.full_name },
+    { label: "Позицій", value: transaction.items.length },
+  ];
+  if (transaction.supplier) {
+    meta.push({ label: "Постачальник", value: transaction.supplier.name });
+  }
+  if (transaction.purchase_order) {
+    meta.push({ label: "За замовленням", value: orderNumber(transaction.purchase_order.id) });
+  }
+  if (transaction.reason) {
+    meta.push({ label: "Причина", value: transaction.reason });
   }
 
-  const totalRow = sheet.addRow([
-    ...Array(header.length - 1).fill(""),
-    transaction.total_amount,
-  ]);
-  totalRow.font = { bold: true };
-  totalRow.getCell(header.length - 1).value = "Разом";
-
-  const moneyColumns = showOrdered ? [6, 7] : [5, 6];
-  for (const index of moneyColumns) {
-    sheet.getColumn(index).numFmt = MONEY_FORMAT;
-  }
-  sheet.columns.forEach((column, index) => {
-    column.width = index === 1 ? 32 : 16;
+  const rows: ReportRow[] = transaction.items.map((item) => {
+    const short = item.ordered_quantity !== null && item.quantity.lessThan(item.ordered_quantity);
+    return {
+      cells: [
+        ...productCells(item.product),
+        ...(isIncoming ? [item.ordered_quantity?.toNumber() ?? null] : []),
+        item.quantity.toNumber(),
+        item.price.toNumber(),
+        item.total,
+      ],
+      tone: short ? "warning" : undefined,
+    };
   });
 
-  return toBuffer(workbook);
-}
-
-/**
- * Звіт формується напряму з поточних залишків Product, а не з таблиці
- * Notification: показує актуальний стан складу, а не історію подій (розділ 6.8).
- */
-export async function getDeficitRows(): Promise<DeficitRow[]> {
-  const products = await prisma.product.findMany({
-    where: { is_active: true },
-    include: { supplier: { select: { name: true } } },
-    orderBy: { name: "asc" },
-  });
-
-  return products
-    .filter((product) => product.quantity <= product.min_threshold)
-    .map((product) => ({
-      sku: product.sku,
-      name: product.name,
-      category: product.category,
-      quantity: product.quantity,
-      min_threshold: product.min_threshold,
-      shortfall: product.min_threshold - product.quantity,
-      supplier_name: product.supplier?.name ?? null,
-    }));
-}
-
-export async function deficitPdf(): Promise<Buffer> {
-  return renderPdf(deficitHtml(await getDeficitRows()));
-}
-
-export async function deficitExcel(): Promise<Buffer> {
-  const rows = await getDeficitRows();
-
-  const workbook = createWorkbook();
-  const sheet = workbook.addWorksheet("Дефіцитні товари");
-
-  sheet.addRow(["Дефіцитні товари"]).font = { bold: true, size: 14 };
-  sheet.addRow(["Станом на", formatDateTime(new Date())]);
-  sheet.addRow(["Позицій", rows.length]);
-  sheet.addRow([]);
-
-  styleHeaderRow(
-    sheet.addRow(["SKU", "Товар", "Категорія", "Постачальник", "Залишок", "Поріг", "Бракує"]),
-  );
-
-  for (const row of rows) {
-    sheet.addRow([
-      row.sku,
-      row.name,
-      row.category,
-      row.supplier_name ?? "—",
-      row.quantity,
-      row.min_threshold,
-      row.shortfall,
-    ]);
-  }
-
-  sheet.columns.forEach((column, index) => {
-    column.width = index === 1 ? 32 : 18;
-  });
-
-  return toBuffer(workbook);
-}
-
-export async function turnoverExcel(query: { from?: string; to?: string }): Promise<Buffer> {
-  const [trend, top] = await Promise.all([
-    getSalesTrend({ from: query.from, to: query.to, groupBy: "day" }),
-    getTopProducts({ from: query.from, to: query.to, limit: "100" }),
-  ]);
-
-  const workbook = createWorkbook();
-
-  const summary = workbook.addWorksheet("Зведення");
-  summary.addRow(["Товарообіг за період"]).font = { bold: true, size: 14 };
-  summary.addRow(["Період від", formatDateTime(trend.from)]);
-  summary.addRow(["Період до", formatDateTime(trend.to)]);
-  summary.addRow([]);
-  summary.addRow(["Загальна виручка", trend.total_revenue]).getCell(2).numFmt = MONEY_FORMAT;
-  summary.addRow(["Продано одиниць", trend.total_units]);
-  summary.addRow(["Позицій в обороті", top.length]);
-  summary.getColumn(1).width = 24;
-  summary.getColumn(2).width = 22;
-
-  const products = workbook.addWorksheet("Товари");
-  styleHeaderRow(products.addRow(["SKU", "Товар", "Категорія", "Продано", "Оборот"]));
-  for (const item of top) {
-    products.addRow([item.sku, item.name, item.category, item.units_sold, item.revenue]);
-  }
-  products.getColumn(5).numFmt = MONEY_FORMAT;
-  products.columns.forEach((column, index) => {
-    column.width = index === 1 ? 32 : 16;
-  });
-
-  const daily = workbook.addWorksheet("По днях");
-  styleHeaderRow(daily.addRow(["Дата", "Виручка", "Одиниць", "Накладних"]));
-  for (const point of trend.points) {
-    daily.addRow([point.period, point.revenue, point.units, point.orders]);
-  }
-  daily.getColumn(2).numFmt = MONEY_FORMAT;
-  daily.columns.forEach((column) => {
-    column.width = 16;
-  });
-
-  return toBuffer(workbook);
-}
-
-/** Повний перелік активних товарів каталогу — незалежно від залишку (розділ 6.8). */
-export async function getActiveProductsRows(): Promise<ActiveProductRow[]> {
-  const products = await prisma.product.findMany({
-    where: { is_active: true },
-    include: { supplier: { select: { name: true } } },
-    orderBy: { name: "asc" },
-  });
-
-  return products.map((product) => ({
-    sku: product.sku,
-    name: product.name,
-    category: product.category,
-    quantity: product.quantity,
-    min_threshold: product.min_threshold,
-    purchase_price: Number(product.purchase_price),
-    selling_price: Number(product.selling_price),
-    supplier_name: product.supplier?.name ?? null,
-    status: product.quantity <= product.min_threshold ? "deficit" : "ok",
-  }));
-}
-
-export async function activeProductsPdf(): Promise<Buffer> {
-  return renderPdf(activeProductsHtml(await getActiveProductsRows()));
-}
-
-export async function activeProductsExcel(): Promise<Buffer> {
-  const rows = await getActiveProductsRows();
-
-  const workbook = createWorkbook();
-  const sheet = workbook.addWorksheet("Активні товари");
-
-  sheet.addRow(["Активні товари"]).font = { bold: true, size: 14 };
-  sheet.addRow(["Станом на", formatDateTime(new Date())]);
-  sheet.addRow(["Позицій", rows.length]);
-  sheet.addRow([]);
-
-  styleHeaderRow(
-    sheet.addRow(["SKU", "Товар", "Категорія", "Постачальник", "Залишок", "Поріг", "Закупівля", "Продаж", "Стан"]),
-  );
-
-  for (const row of rows) {
-    sheet.addRow([
-      row.sku,
-      row.name,
-      row.category,
-      row.supplier_name ?? "—",
-      row.quantity,
-      row.min_threshold,
-      row.purchase_price,
-      row.selling_price,
-      row.status === "deficit" ? "Дефіцит" : "У нормі",
-    ]);
-  }
-
-  sheet.getColumn(7).numFmt = MONEY_FORMAT;
-  sheet.getColumn(8).numFmt = MONEY_FORMAT;
-  sheet.columns.forEach((column, index) => {
-    column.width = index === 1 ? 32 : 16;
-  });
-
-  return toBuffer(workbook);
-}
-
-interface PersonnelRow {
-  id: string;
-  type: keyof typeof typeLabels;
-  created_at: Date;
-  counterparty: string;
-  items_count: number;
-  total_amount: number;
-}
-
-async function getPersonnelRows(userId: string, query: { from?: string; to?: string }): Promise<PersonnelRow[]> {
-  const transactions = await prisma.transaction.findMany({
-    where: {
-      user_id: userId,
-      created_at: {
-        ...(query.from ? { gte: parseDateBoundary(query.from, false) } : {}),
-        ...(query.to ? { lte: parseDateBoundary(query.to, true) } : {}),
+  return {
+    title: `${transactionTitles[transaction.type]} № ${documentNumber(transaction.id)}`,
+    subtitle: formatDateTime(transaction.created_at),
+    badge: transactionTypeLabels[transaction.type],
+    meta,
+    tables: [
+      {
+        columns: [
+          ...PRODUCT_COLUMNS,
+          ...(isIncoming ? [{ label: "Замовлено", kind: "quantity" as const }] : []),
+          { label: transaction.type === TransactionType.ADJUSTMENT ? "Різниця" : "Кількість", kind: "quantity" },
+          { label: "Ціна, грн", kind: "money" },
+          { label: "Сума, грн", kind: "money" },
+        ],
+        rows,
+        total: { label: TOTAL_LABEL, value: transaction.total_amount },
+        empty: EMPTY_DOCUMENT,
       },
-    },
-    include: {
-      supplier: { select: { name: true } },
-      items: { select: { quantity: true, price: true } },
-    },
-    orderBy: { created_at: "desc" },
-  });
-
-  return transactions.map((transaction) => ({
-    id: transaction.id,
-    type: transaction.type,
-    created_at: transaction.created_at,
-    counterparty: transaction.supplier?.name || transaction.client_name || transaction.reason || "—",
-    items_count: transaction.items.length,
-    total_amount: transaction.items.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0),
-  }));
+    ],
+    signatures: isIncoming ? ["Здав (постачальник)", "Прийняв"] : ["Склав", "Затвердив"],
+    footnote: isIncoming ? "Рядки з недопоставкою виділено." : undefined,
+  };
 }
 
-/** Звіт про персонал: усі накладні конкретного користувача за період (розділ 6.8). */
-export async function personnelExcel(userId: string, query: { from?: string; to?: string }): Promise<Buffer> {
+function differenceTone(difference: Prisma.Decimal): RowTone | undefined {
+  if (difference.lessThan(ZERO)) {
+    return "danger";
+  }
+  return difference.greaterThan(ZERO) ? "warning" : undefined;
+}
+
+export async function inventoryDocument(id: string): Promise<ReportDocument> {
+  const session = await getSessionById(id);
+
+  return {
+    title: `Акт інвентаризації № ${documentNumber(session.id)}`,
+    subtitle: formatDateTime(session.created_at),
+    badge: session.mismatches ? `Розбіжностей: ${session.mismatches}` : "Без розбіжностей",
+    meta: [
+      { label: "Провів", value: session.user.full_name },
+      { label: "Перераховано позицій", value: session.positions },
+      { label: "Розбіжностей", value: session.mismatches },
+      { label: "Нестача, грн", value: formatMoney(session.shortage_value) },
+      { label: "Надлишок, грн", value: formatMoney(session.surplus_value) },
+      ...(session.note ? [{ label: "Примітка", value: session.note }] : []),
+    ],
+    tables: [
+      {
+        columns: [
+          ...PRODUCT_COLUMNS,
+          { label: "За обліком", kind: "quantity" },
+          { label: "Фактично", kind: "quantity" },
+          { label: "Різниця", kind: "quantity" },
+          { label: "Ціна, грн", kind: "money" },
+          { label: "Сума різниці, грн", kind: "money" },
+        ],
+        rows: session.counts.map((count) => ({
+          cells: [
+            ...productCells(count.product),
+            count.expected_qty.toNumber(),
+            count.actual_qty.toNumber(),
+            count.difference.toNumber(),
+            count.price.toNumber(),
+            count.difference_value,
+          ],
+          tone: differenceTone(count.difference),
+        })),
+        empty: EMPTY_DOCUMENT,
+      },
+    ],
+    signatures: ["Матеріально відповідальна особа", "Керівник закладу"],
+  };
+}
+
+export async function orderDocument(id: number): Promise<ReportDocument> {
+  const order = await getOrderById(id);
+
+  return {
+    title: `Замовлення постачальнику ${order.number}`,
+    subtitle: formatDateTime(order.created_at),
+    badge: orderStatusLabels[order.status],
+    meta: [
+      { label: "Постачальник", value: order.supplier.name },
+      { label: "Контакти", value: order.supplier.contact_info ?? "-" },
+      { label: "Сформував", value: order.user.full_name },
+      { label: "Статус", value: orderStatusLabels[order.status] },
+      { label: "Позицій", value: order.items.length },
+      ...(order.note ? [{ label: "Примітка", value: order.note }] : []),
+    ],
+    tables: [
+      {
+        columns: [
+          ...PRODUCT_COLUMNS,
+          { label: "Кількість", kind: "quantity" },
+          { label: "Ціна, грн", kind: "money" },
+          { label: "Сума, грн", kind: "money" },
+        ],
+        rows: order.items.map((item) => ({
+          cells: [...productCells(item.product), item.quantity.toNumber(), item.price.toNumber(), item.total],
+        })),
+        total: { label: TOTAL_LABEL, value: order.total_amount },
+        empty: EMPTY_DOCUMENT,
+      },
+    ],
+    signatures: ["Замовник", "Постачальник"],
+  };
+}
+
+async function activeProducts() {
+  return prisma.product.findMany({
+    where: { is_active: true },
+    include: { supplier: { select: { name: true } } },
+    orderBy: [{ category: "asc" }, { name: "asc" }],
+  });
+}
+
+async function activeStock() {
+  const products = await activeProducts();
+  return products.map((product) => ({ ...product, status: stockStatus(product) }));
+}
+
+function countWithStatus(products: { status: StockStatus }[], status: StockStatus): number {
+  return products.filter((product) => product.status === status).length;
+}
+
+export async function deficitDocument(): Promise<ReportDocument> {
+  const products = (await activeStock())
+    .filter((product) => product.status !== "OK")
+    .map((product) => {
+      const missing = product.par_level.sub(product.quantity);
+      return { ...product, missing, toOrderValue: lineTotal(missing, product.purchase_price) };
+    });
+  const toOrderTotal = sumAmounts(products.map((product) => product.toOrderValue));
+
+  return {
+    title: "Позиції нижче норми запасу",
+    subtitle: `Станом на ${formatDateTime(new Date())}`,
+    badge: `Позицій: ${products.length}`,
+    meta: [
+      { label: "У дефіциті", value: countWithStatus(products, "DEFICIT") },
+      { label: "Треба дозамовити", value: countWithStatus(products, "REORDER") },
+      { label: "Орієнтовна закупівля, грн", value: formatMoney(toOrderTotal) },
+    ],
+    tables: [
+      {
+        columns: [
+          { label: "Артикул", kind: "code", width: 14 },
+          { label: "Позиція" },
+          { label: "Постачальник", width: 22 },
+          { label: "Од.", kind: "code", width: 6 },
+          { label: "Залишок", kind: "quantity" },
+          { label: "Поріг", kind: "quantity" },
+          { label: "Норма", kind: "quantity" },
+          { label: "До норми", kind: "quantity" },
+          { label: "Сума, грн", kind: "money" },
+        ],
+        rows: products.map((product) => ({
+          cells: [
+            product.sku,
+            product.name,
+            product.supplier?.name ?? null,
+            unitLabels[product.unit],
+            product.quantity.toNumber(),
+            product.min_threshold.toNumber(),
+            product.par_level.toNumber(),
+            product.missing.toNumber(),
+            product.toOrderValue,
+          ],
+          tone: product.status === "DEFICIT" ? "danger" : "warning",
+        })),
+        total: { label: TOTAL_LABEL, value: toOrderTotal },
+        empty: "Усі позиції в нормі",
+      },
+    ],
+    footnote: "Звіт формується з поточних залишків.",
+  };
+}
+
+export async function stockDocument(): Promise<ReportDocument> {
+  const products = (await activeStock()).map((product) => ({
+    ...product,
+    value: lineTotal(product.quantity, product.purchase_price),
+  }));
+  const totalValue = sumAmounts(products.map((product) => product.value));
+
+  return {
+    title: "Залишки складу",
+    subtitle: `Станом на ${formatDateTime(new Date())}`,
+    badge: `Позицій: ${products.length}`,
+    meta: [
+      { label: "Вартість запасів, грн", value: formatMoney(totalValue) },
+      { label: "У дефіциті", value: countWithStatus(products, "DEFICIT") },
+      { label: "Категорій", value: new Set(products.map((product) => product.category)).size },
+    ],
+    tables: [
+      {
+        columns: [
+          { label: "Артикул", kind: "code", width: 14 },
+          { label: "Позиція" },
+          { label: "Категорія", width: 18 },
+          { label: "Од.", kind: "code", width: 6 },
+          { label: "Залишок", kind: "quantity" },
+          { label: "Поріг", kind: "quantity" },
+          { label: "Норма", kind: "quantity" },
+          { label: "Ціна, грн", kind: "money" },
+          { label: "Вартість, грн", kind: "money" },
+        ],
+        rows: products.map((product) => ({
+          cells: [
+            product.sku,
+            product.name,
+            product.category,
+            unitLabels[product.unit],
+            product.quantity.toNumber(),
+            product.min_threshold.toNumber(),
+            product.par_level.toNumber(),
+            product.purchase_price.toNumber(),
+            product.value,
+          ],
+          tone: product.status === "DEFICIT" ? "danger" : undefined,
+        })),
+        total: { label: TOTAL_LABEL, value: totalValue },
+        empty: "Активних позицій немає",
+      },
+    ],
+    footnote: `Стан позиції: ${Object.values(stockStatusLabels).join(", ")}. Червоним виділено дефіцит.`,
+  };
+}
+
+const SALES_REPORT_DRINKS_LIMIT = "50";
+
+export async function salesDocument(query: PeriodQuery): Promise<ReportDocument> {
+  const summary = await getSummary(query);
+  const period = { from: summary.from.toISOString(), to: summary.to.toISOString() };
+  const [drinks, trend, consumption] = await Promise.all([
+    getTopDrinks({ ...period, limit: SALES_REPORT_DRINKS_LIMIT }),
+    getSalesTrend({ ...period, groupBy: "day" }),
+    getIngredientConsumption(period),
+  ]);
+
+  return {
+    title: "Продажі та фудкост",
+    subtitle: `${formatDate(summary.from)} - ${formatDate(summary.to)}`,
+    badge: `Фудкост ${summary.food_cost_percent}%`,
+    meta: [
+      { label: "Виручка, грн", value: formatMoney(summary.revenue) },
+      { label: "Собівартість, грн", value: formatMoney(summary.cost_of_goods) },
+      { label: "Валовий прибуток, грн", value: formatMoney(summary.gross_profit) },
+      { label: "Фудкост", value: `${summary.food_cost_percent}%` },
+      { label: "Продано порцій", value: summary.portions },
+      { label: "Закупівлі, грн", value: formatMoney(summary.purchases) },
+      { label: "Списання і нестачі, грн", value: formatMoney(summary.losses) },
+    ],
+    tables: [
+      {
+        title: "Напої",
+        columns: [
+          { label: "Напій" },
+          { label: "Категорія", width: 18 },
+          { label: "Порцій", kind: "count" },
+          { label: "Виручка, грн", kind: "money" },
+          { label: "Собівартість, грн", kind: "money" },
+          { label: "Прибуток, грн", kind: "money" },
+          { label: "Фудкост, %", kind: "count" },
+        ],
+        rows: drinks.map((drink) => ({
+          cells: [drink.name, drink.category, drink.portions, drink.revenue, drink.cost, drink.profit, drink.food_cost_percent],
+        })),
+        empty: "Продажів за період немає",
+      },
+      {
+        title: "По днях",
+        columns: [
+          { label: "Дата", width: 14 },
+          { label: "Порцій", kind: "count" },
+          { label: "Виручка, грн", kind: "money" },
+          { label: "Собівартість, грн", kind: "money" },
+        ],
+        rows: trend.points.map((point) => ({ cells: [point.period, point.portions, point.revenue, point.cost] })),
+        empty: "Продажів за період немає",
+      },
+      {
+        title: "Витрата інгредієнтів",
+        columns: [
+          { label: "Артикул", kind: "code", width: 14 },
+          { label: "Інгредієнт" },
+          { label: "Од.", kind: "code", width: 6 },
+          { label: "Витрачено", kind: "quantity" },
+          { label: "Собівартість, грн", kind: "money" },
+        ],
+        rows: consumption.map((row) => ({
+          cells: [...productCells(row.product), row.quantity.toNumber(), roundMoney(row.value)],
+        })),
+        empty: "Витрати за період немає",
+      },
+    ],
+  };
+}
+
+interface TransactionTotal {
+  transaction_id: string;
+  items: number;
+  amount: Prisma.Decimal;
+}
+
+async function transactionTotals(transactionIds: string[]): Promise<Map<string, TransactionTotal>> {
+  if (transactionIds.length === 0) {
+    return new Map();
+  }
+  const rows = await prisma.$queryRaw<TransactionTotal[]>`
+    SELECT transaction_id, COUNT(*)::int AS items, SUM(ABS(quantity) * price) AS amount
+    FROM "TransactionItem"
+    WHERE transaction_id = ANY(${transactionIds})
+    GROUP BY transaction_id`;
+  return new Map(rows.map((row) => [row.transaction_id, row]));
+}
+
+export async function personnelDocument(userId: string, query: PeriodQuery): Promise<ReportDocument> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { full_name: true, email: true, role: true },
@@ -343,36 +429,109 @@ export async function personnelExcel(userId: string, query: { from?: string; to?
     throw new AppError(404, "Користувача не знайдено");
   }
 
-  const rows = await getPersonnelRows(userId, query);
-  const totalAmount = rows.reduce((sum, row) => sum + row.total_amount, 0);
+  const createdAt = dateRangeFilter(query);
 
-  const workbook = createWorkbook();
-  const sheet = workbook.addWorksheet("Звіт по персоналу");
+  const [transactions, salesCount] = await Promise.all([
+    prisma.transaction.findMany({
+      where: { user_id: userId, created_at: createdAt },
+      select: { id: true, created_at: true, type: true, reason: true, supplier: { select: { name: true } } },
+      orderBy: { created_at: "desc" },
+    }),
+    prisma.sale.count({ where: { user_id: userId, created_at: createdAt } }),
+  ]);
+  const totals = await transactionTotals(transactions.map((transaction) => transaction.id));
 
-  sheet.addRow([`Звіт по персоналу: ${user.full_name}`]).font = { bold: true, size: 14 };
-  sheet.addRow(["Email", user.email]);
-  sheet.addRow(["Період від", query.from ? formatDateTime(parseDateBoundary(query.from, false)) : "від початку"]);
-  sheet.addRow(["Період до", query.to ? formatDateTime(parseDateBoundary(query.to, true)) : "дотепер"]);
-  sheet.addRow(["Накладних", rows.length]);
-  sheet.addRow(["Загальна сума", totalAmount]).getCell(2).numFmt = MONEY_FORMAT;
-  sheet.addRow([]);
-
-  styleHeaderRow(sheet.addRow(["Дата", "Тип", "Контрагент / причина", "Позицій", "Сума"]));
-
-  for (const row of rows) {
-    sheet.addRow([
-      formatDateTime(row.created_at),
-      typeLabels[row.type],
-      row.counterparty,
-      row.items_count,
-      row.total_amount,
-    ]);
-  }
-
-  sheet.getColumn(5).numFmt = MONEY_FORMAT;
-  sheet.columns.forEach((column, index) => {
-    column.width = index === 2 ? 28 : 18;
+  const rows = transactions.map((transaction) => {
+    const total = totals.get(transaction.id);
+    return {
+      cells: [
+        formatDateTime(transaction.created_at),
+        documentNumber(transaction.id),
+        transactionTypeLabels[transaction.type],
+        transaction.supplier?.name ?? transaction.reason ?? null,
+        total?.items ?? 0,
+        roundMoney(total?.amount ?? ZERO),
+      ],
+    };
   });
 
-  return toBuffer(workbook);
+  return {
+    title: `Дії працівника: ${user.full_name}`,
+    subtitle: `${query.from ?? "від початку"} - ${query.to ?? "дотепер"}`,
+    badge: roleLabels[user.role],
+    meta: [
+      { label: "Email", value: user.email },
+      { label: "Роль", value: roleLabels[user.role] },
+      { label: "Документів", value: transactions.length },
+      { label: "Продажів оформлено", value: salesCount },
+    ],
+    tables: [
+      {
+        columns: [
+          { label: "Дата", width: 18 },
+          { label: "Документ", kind: "code", width: 12 },
+          { label: "Тип", width: 18 },
+          { label: "Постачальник / причина" },
+          { label: "Позицій", kind: "count" },
+          { label: "Сума, грн", kind: "money" },
+        ],
+        rows,
+        empty: "За період документів немає",
+      },
+    ],
+  };
+}
+
+const MAX_LABEL_COPIES = 48;
+const UUID_PATTERN = /^[0-9a-f-]{36}$/i;
+
+export interface LabelsQuery {
+  product_ids?: string;
+  copies?: string;
+}
+
+function parseLabelIds(value?: string): string[] | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const ids = value
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (ids.some((id) => !UUID_PATTERN.test(id))) {
+    throw new AppError(400, "Некоректний перелік позицій");
+  }
+  return ids;
+}
+
+function parseCopies(value?: string): number {
+  const copies = value === undefined ? 1 : Number(value);
+  if (!Number.isInteger(copies) || copies < 1 || copies > MAX_LABEL_COPIES) {
+    throw new AppError(400, `Кількість копій має бути від 1 до ${MAX_LABEL_COPIES}`);
+  }
+  return copies;
+}
+
+export async function labelsData(query: LabelsQuery): Promise<Label[]> {
+  const ids = parseLabelIds(query.product_ids);
+  const copies = parseCopies(query.copies);
+
+  const products = await prisma.product.findMany({
+    where: { barcode: { not: null }, ...(ids ? { id: { in: ids } } : { is_active: true }) },
+    select: { name: true, sku: true, barcode: true },
+    orderBy: [{ category: "asc" }, { name: "asc" }],
+  });
+
+  const unprintable = products.find(({ barcode }) => !barcode || !isValidEan13(barcode));
+  if (ids && unprintable) {
+    throw new AppError(400, `Штрихкод позиції "${unprintable.name}" не у форматі EAN-13, етикетку не надрукувати`);
+  }
+  const printable = products.flatMap(({ barcode, ...product }) =>
+    barcode && isValidEan13(barcode) ? [{ ...product, barcode }] : [],
+  );
+  if (printable.length === 0) {
+    throw new AppError(400, "Немає позицій зі штрихкодом для друку");
+  }
+
+  return printable.flatMap((label) => Array.from({ length: copies }, () => label));
 }

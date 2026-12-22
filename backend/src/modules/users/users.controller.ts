@@ -1,38 +1,18 @@
-import { NextFunction, Request, Response } from "express";
+import { asyncHandler } from "../../lib/http";
 import * as usersService from "./users.service";
 
-export async function listUsersHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const users = await usersService.listUsers();
-    res.status(200).json(users);
-  } catch (err) {
-    next(err);
-  }
-}
+export const listUsersHandler = asyncHandler(async (_req, res) => {
+  res.status(200).json(await usersService.listUsers());
+});
 
-export async function getUserHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const user = await usersService.getUserById(req.params.id);
-    res.status(200).json(user);
-  } catch (err) {
-    next(err);
-  }
-}
+export const getUserHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await usersService.getUserById(req.params.id));
+});
 
-export async function createUserHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const user = await usersService.createUser(req.body);
-    res.status(201).json(user);
-  } catch (err) {
-    next(err);
-  }
-}
+export const createUserHandler = asyncHandler(async (req, res) => {
+  res.status(201).json(await usersService.createUser(req.body));
+});
 
-export async function updateUserHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const user = await usersService.updateUser(req.params.id, req.body);
-    res.status(200).json(user);
-  } catch (err) {
-    next(err);
-  }
-}
+export const updateUserHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await usersService.updateUser(req.user!.userId, req.params.id, req.body));
+});

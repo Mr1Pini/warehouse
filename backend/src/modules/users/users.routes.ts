@@ -1,19 +1,13 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate";
-import { requireRole } from "../../middleware/requireRole";
+import { ADMIN_ONLY, requireRole } from "../../middleware/requireRole";
 import { validate } from "../../middleware/validate";
 import { createUserSchema, updateUserSchema } from "./users.schema";
-import {
-  createUserHandler,
-  getUserHandler,
-  listUsersHandler,
-  updateUserHandler,
-} from "./users.controller";
+import { createUserHandler, getUserHandler, listUsersHandler, updateUserHandler } from "./users.controller";
 
 const router = Router();
 
-// Увесь модуль — лише ADMIN (керування користувачами)
-router.use(authenticate, requireRole(["ADMIN"]));
+router.use(authenticate, requireRole(ADMIN_ONLY));
 
 router.get("/", listUsersHandler);
 router.get("/:id", getUserHandler);

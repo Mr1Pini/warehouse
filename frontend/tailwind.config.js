@@ -1,48 +1,86 @@
+const tiger = {
+  DEFAULT: "#F08A24",
+  light: "#FFB25E",
+  deep: "#C4600A",
+};
+
+const tapioca = {
+  DEFAULT: "#1F150D",
+  raised: "#2E2117",
+  line: "#3D2D20",
+};
+
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        // Фірмовий акцент: глибокий смарагд/teal — для кнопок, активних станів,
-        // посилань. Свідомо не типовий indigo-600 з дефолтних SaaS-шаблонів.
         accent: {
-          DEFAULT: "#0F766E", // teal-700
-          hover: "#0B5D56",
+          DEFAULT: "#9A4A0F",
+          hover: "#7A3A0B",
+          soft: "#FFF1E2",
         },
-        // основне полотно застосунку — теплувато-білий, не холодний сірий
-        surface: "#FAFBF9",
-        // семантичні кольори стану — НЕЗМІННІ незалежно від напрямку дизайну
-        // (позначки дефіциту/норми, бейджі статусу)
+        tiger,
+        tapioca,
+        sugar: "#7A3E12",
+        surface: {
+          DEFAULT: "#FBFAF7",
+          cream: "#F1E2CF",
+        },
         status: {
-          ok: "#16A34A", // green-600 — залишок у нормі
-          warning: "#D97706", // amber-600 — близько до порогу
-          danger: "#DC2626", // red-600 — дефіцит / критичний стан
+          ok: "#1E7A3C",
+          "ok-soft": "#F0FAF3",
+          warning: "#B45309",
+          "warning-soft": "#FFF7ED",
+          danger: "#C0362C",
+          "danger-soft": "#FDF1EF",
+          "danger-hover": "#9F2B22",
         },
-        // Темний сайдбар "глибокий смарагд" — головний диференціатор напрямку
         sidebar: {
-          DEFAULT: "#0B2E23", // фон сайдбару
-          active: "#123D30", // фон активного пункту меню
-          accent: "#34D399", // колір іконки/тексту активного пункту
-          text: "#ECFDF5", // основний текст на темному сайдбарі (логотип)
-          muted: "#7FA898", // неактивні пункти меню
+          DEFAULT: tapioca.DEFAULT,
+          active: tapioca.raised,
+          accent: tiger.light,
+          text: "#FBF4EA",
+          muted: "#B5A595",
         },
-        // Нейтральна шкала з легким зеленуватим підтоном замість дефолтного
-        // Tailwind gray — те, що робить інтерфейс "своїм", а не шаблонним.
         ink: {
-          50: "#F7FAF8",
-          100: "#EEF4F0",
-          200: "#DCEAE3",
-          300: "#C3D6CC",
-          400: "#93AC9E",
-          500: "#6B8579",
-          600: "#4C6558",
-          700: "#35473D",
-          900: "#0F2A21",
+          50: "#FAF8F5",
+          100: "#F3EFE9",
+          200: "#E7E0D6",
+          300: "#D3C8BA",
+          400: "#A3968A",
+          500: "#6E6157",
+          600: "#5A4D43",
+          700: "#3F342C",
+          900: "#1F150D",
         },
       },
+      zIndex: {
+        sticky: "10",
+        overlay: "20",
+        drawer: "30",
+        dialog: "40",
+      },
       fontFamily: {
-        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["Geologica Variable", "ui-sans-serif", "system-ui", "sans-serif"],
+        display: ["Dela Gothic One", "Geologica Variable", "ui-sans-serif", "sans-serif"],
+      },
+      borderRadius: {
+        cup: "1.25rem",
+      },
+      boxShadow: {
+        card: "0 1px 0 rgb(31 21 13 / 0.04), 0 1px 2px rgb(31 21 13 / 0.06)",
+        lift: "0 12px 32px -12px rgb(31 21 13 / 0.35)",
+      },
+      keyframes: {
+        pour: {
+          from: { transform: "translateY(-12%)", opacity: "0" },
+          to: { transform: "translateY(0)", opacity: "1" },
+        },
+      },
+      animation: {
+        pour: "pour 900ms cubic-bezier(0.22, 1, 0.36, 1) both",
       },
     },
   },

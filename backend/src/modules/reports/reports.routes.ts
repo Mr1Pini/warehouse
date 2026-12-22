@@ -1,24 +1,27 @@
 import { Router } from "express";
 import { authenticate } from "../../middleware/authenticate";
-import { requireRole } from "../../middleware/requireRole";
+import { ADMIN_ONLY, MANAGEMENT, requireRole } from "../../middleware/requireRole";
 import {
-  exportActiveProductsHandler,
   exportDeficitHandler,
+  exportInventoryHandler,
+  exportLabelsHandler,
+  exportOrderHandler,
   exportPersonnelHandler,
-  exportTurnoverHandler,
+  exportSalesHandler,
+  exportStockHandler,
+  exportTransactionHandler,
 } from "./reports.controller";
 
 const router = Router();
+const management = [authenticate, requireRole(MANAGEMENT)];
 
-// Зведені звіти — ADMIN/MANAGER (RBAC-матриця, розділ 5).
-// Експорт окремої накладної живе в /transactions/:id/export, бо доступний і комірнику.
-router.use(authenticate, requireRole(["ADMIN", "MANAGER"]));
-
-router.get("/deficit/export", exportDeficitHandler);
-router.get("/products/export", exportActiveProductsHandler);
-router.get("/turnover/export", exportTurnoverHandler);
-// Звіт про персонал звужений до ADMIN: він читає список користувачів,
-// а керування/перегляд користувачів — ADMIN-only (розділ 5).
-router.get("/personnel/export", requireRole(["ADMIN"]), exportPersonnelHandler);
+router.get("/transactions/:id/export", authenticate, exportTransactionHandler);
+router.get("/inventory/sessions/:id/export", authenticate, exportInventoryHandler);
+router.get("/purchase-orders/:id/export", authenticate, exportOrderHandler);
+router.get("/reports/deficit/export", management, exportDeficitHandler);
+router.get("/reports/labels/export", management, exportLabelsHandler);
+router.get("/reports/stock/export", management, exportStockHandler);
+router.get("/reports/sales/export", management, exportSalesHandler);
+router.get("/reports/personnel/export", authenticate, requireRole(ADMIN_ONLY), exportPersonnelHandler);
 
 export default router;

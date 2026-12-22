@@ -1,149 +1,116 @@
 import { Prisma, TransactionType } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
-import { parseDateBoundary } from "../../lib/dates";
+import { PeriodQuery, dateRangeFilter } from "../../lib/dates";
+import { pageWindow, paginate, parsePage } from "../../lib/pagination";
+import { ZERO, assertUnitAllowsQuantity, lineTotal, roundMoney, toDecimal } from "../../lib/quantities";
 import { AppError } from "../../middleware/errorHandler";
-import {
-  checkAndNotifyDeficit,
-  resolveDeficitIfRestocked,
-} from "../notifications/notifications.service";
-import { CreateCheckInput } from "./inventory.schema";
-
-const PAGE_SIZE = 20;
+import { recordStockTransaction, runStockOperation } from "../transactions";
+import { CreateSessionInput } from "./inventory.schema";
 
 const ADJUSTMENT_REASON = "Розбіжність при інвентаризації";
 
-const checkInclude = {
-  product: { select: { id: true, sku: true, name: true, category: true } },
+const sessionInclude = {
   user: { select: { id: true, full_name: true } },
-  transaction: { select: { id: true, type: true, created_at: true } },
-} satisfies Prisma.InventoryCheckInclude;
+  transaction: { select: { id: true } },
+  counts: {
+    include: { product: { select: { id: true, sku: true, name: true, category: true, unit: true } } },
+    orderBy: [{ product: { category: "asc" } }, { product: { name: "asc" } }],
+  },
+} satisfies Prisma.InventorySessionInclude;
 
-export async function getExpectedQuantity(productId: string) {
-  const product = await prisma.product.findUnique({
-    where: { id: productId },
-    select: { id: true, sku: true, name: true, quantity: true },
-  });
+type SessionRecord = Prisma.InventorySessionGetPayload<{ include: typeof sessionInclude }>;
 
-  if (!product) {
-    throw new AppError(404, "Товар не знайдено");
-  }
-
-  // expected_qty — це Product.quantity на момент початку перевірки (розділ 4.1)
-  return { product_id: product.id, sku: product.sku, name: product.name, expected_qty: product.quantity };
-}
-
-export async function createCheck(userId: string, input: CreateCheckInput) {
-  return prisma.$transaction(async (tx) => {
-    const product = await tx.product.findUnique({ where: { id: input.product_id } });
-    if (!product) {
-      throw new AppError(400, "Товар не знайдено");
+function presentSession(session: SessionRecord) {
+  let shortage = ZERO;
+  let surplus = ZERO;
+  for (const count of session.counts) {
+    const value = count.difference.mul(count.price);
+    if (value.lessThan(ZERO)) {
+      shortage = shortage.add(value.abs());
+    } else {
+      surplus = surplus.add(value);
     }
-
-    const expected_qty = product.quantity;
-    const difference = input.actual_qty - expected_qty;
-
-    let transaction_id: string | null = null;
-
-    // Transaction створюється лише за наявності розбіжності (розділ 4.1)
-    if (difference !== 0) {
-      const adjustment = await tx.transaction.create({
-        data: {
-          user_id: userId,
-          type: TransactionType.ADJUSTMENT,
-          reason: ADJUSTMENT_REASON,
-          items: {
-            create: [
-              {
-                product_id: product.id,
-                // ADJUSTMENT застосовує до Product.quantity саме actual_qty (розділ 4.1)
-                quantity: input.actual_qty,
-                price: product.purchase_price,
-              },
-            ],
-          },
-        },
-      });
-      transaction_id = adjustment.id;
-
-      // Умовне оновлення (розділ 7): якщо залишок змінився після зчитування
-      // expected_qty, перевірка вважається застарілою і вся операція відкочується.
-      const result = await tx.product.updateMany({
-        where: { id: product.id, quantity: expected_qty },
-        data: { quantity: input.actual_qty },
-      });
-
-      if (result.count === 0) {
-        throw new AppError(
-          409,
-          "Залишок товару змінився під час інвентаризації — повторіть перевірку",
-        );
-      }
-
-      if (difference < 0) {
-        await checkAndNotifyDeficit(tx, product.id);
-      } else {
-        await resolveDeficitIfRestocked(tx, product.id);
-      }
-    }
-
-    return tx.inventoryCheck.create({
-      data: {
-        product_id: product.id,
-        user_id: userId,
-        expected_qty,
-        actual_qty: input.actual_qty,
-        difference,
-        transaction_id,
-      },
-      include: checkInclude,
-    });
-  });
-}
-
-export interface CheckQuery {
-  search?: string;
-  from?: string;
-  to?: string;
-  page?: string;
-}
-
-export async function listChecks(query: CheckQuery) {
-  const where: Prisma.InventoryCheckWhereInput = {};
-
-  if (query.search) {
-    where.product = {
-      OR: [
-        { sku: { contains: query.search, mode: "insensitive" } },
-        { name: { contains: query.search, mode: "insensitive" } },
-      ],
-    };
   }
-
-  if (query.from || query.to) {
-    where.created_at = {
-      ...(query.from ? { gte: parseDateBoundary(query.from, false) } : {}),
-      ...(query.to ? { lte: parseDateBoundary(query.to, true) } : {}),
-    };
-  }
-
-  const page = Math.max(1, Number(query.page) || 1);
-
-  const [total, checks] = await Promise.all([
-    prisma.inventoryCheck.count({ where }),
-    prisma.inventoryCheck.findMany({
-      where,
-      include: checkInclude,
-      orderBy: { created_at: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-  ]);
 
   return {
-    items: checks,
-    total,
-    page,
-    page_size: PAGE_SIZE,
-    total_pages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    ...session,
+    counts: session.counts.map((count) => ({ ...count, difference_value: lineTotal(count.difference, count.price) })),
+    positions: session.counts.length,
+    mismatches: session.counts.filter((count) => !count.difference.isZero()).length,
+    shortage_value: roundMoney(shortage),
+    surplus_value: roundMoney(surplus),
   };
+}
+
+export async function createSession(userId: string, input: CreateSessionInput) {
+  return runStockOperation(async (tx) => {
+    const products = await tx.product.findMany({ where: { id: { in: input.counts.map((count) => count.product_id) } } });
+    const productsById = new Map(products.map((product) => [product.id, product]));
+
+    const counts = input.counts.map((count) => {
+      const product = productsById.get(count.product_id);
+      if (!product) {
+        throw new AppError(400, "Одна з позицій інвентаризації не існує");
+      }
+      const actual = toDecimal(count.actual_qty);
+      assertUnitAllowsQuantity(product, actual);
+      const expected = count.expected_qty === undefined ? product.quantity : toDecimal(count.expected_qty);
+      return { product, expected, actual, difference: actual.sub(expected) };
+    });
+
+    const mismatches = counts.filter((count) => !count.difference.isZero());
+    const adjustment =
+      mismatches.length > 0
+        ? await recordStockTransaction(tx, {
+            type: TransactionType.ADJUSTMENT,
+            user_id: userId,
+            reason: ADJUSTMENT_REASON,
+            lines: mismatches.map((count) => ({
+              product_id: count.product.id,
+              quantity: count.difference,
+              price: count.product.purchase_price,
+            })),
+          })
+        : null;
+
+    const session = await tx.inventorySession.create({
+      data: {
+        user_id: userId,
+        note: input.note || null,
+        transaction_id: adjustment?.transaction.id ?? null,
+        counts: {
+          create: counts.map((count) => ({
+            product_id: count.product.id,
+            expected_qty: count.expected,
+            actual_qty: count.actual,
+            difference: count.difference,
+            price: count.product.purchase_price,
+          })),
+        },
+      },
+      include: sessionInclude,
+    });
+
+    return { result: presentSession(session), notifications: adjustment?.notifications ?? [] };
+  });
+}
+
+export async function listSessions(query: PeriodQuery & { page?: string }) {
+  const where: Prisma.InventorySessionWhereInput = { created_at: dateRangeFilter(query) };
+
+  const page = parsePage(query.page);
+  const [total, sessions] = await Promise.all([
+    prisma.inventorySession.count({ where }),
+    prisma.inventorySession.findMany({ where, include: sessionInclude, orderBy: { created_at: "desc" }, ...pageWindow(page) }),
+  ]);
+
+  return paginate(sessions.map(presentSession), total, page);
+}
+
+export async function getSessionById(id: string) {
+  const session = await prisma.inventorySession.findUnique({ where: { id }, include: sessionInclude });
+  if (!session) {
+    throw new AppError(404, "Інвентаризацію не знайдено");
+  }
+  return presentSession(session);
 }

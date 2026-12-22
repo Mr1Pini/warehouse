@@ -1,8 +1,9 @@
 import "dotenv/config";
+import { env } from "./config/env";
 import app from "./app";
+import { startExpiryWatcher } from "./modules/notifications";
 
-const port = Number(process.env.PORT) || 3000;
-
-app.listen(port, () => {
-  console.log(`Backend running on http://localhost:${port}`);
+app.listen(env.PORT, () => {
+  console.log(`Tiger Tea Inventory API: http://localhost:${env.PORT}`);
+  startExpiryWatcher();
 });
