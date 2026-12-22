@@ -10,24 +10,63 @@ export class AppError extends Error {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function errorHandler(err: unknown, req: Request, res: Response, next: NextFunction) {
+interface ErrorReply {
+  status: number;
+  message: string;
+}
+
+interface ExposedHttpError extends Error {
+  status: number;
+}
+
+const INTERNAL_ERROR: ErrorReply = { status: 500, message: "Внутрішня помилка сервера" };
+const DEFAULT_REQUEST_ERROR = "Некоректний запит";
+
+const requestErrorMessages: Partial<Record<number, string>> = {
+  413: "Тіло запиту завелике",
+  415: "Непідтримуване кодування тіла запиту",
+};
+
+function uniqueTarget(error: Prisma.PrismaClientKnownRequestError): string {
+  const target = error.meta?.target;
+  return Array.isArray(target) ? target.join(", ") : "поле";
+}
+
+const prismaErrors: Partial<Record<string, (error: Prisma.PrismaClientKnownRequestError) => ErrorReply>> = {
+  P2002: (error) => ({ status: 409, message: `Значення поля "${uniqueTarget(error)}" вже використовується` }),
+  P2025: () => ({ status: 404, message: "Запис не знайдено" }),
+  P2003: () => ({ status: 409, message: "Запис використовується в інших документах" }),
+};
+
+function isExposedRequestError(err: unknown): err is ExposedHttpError {
+  return err instanceof Error && "expose" in err && err.expose === true && "status" in err && typeof err.status === "number";
+}
+
+function replyFor(err: unknown): ErrorReply | undefined {
   if (err instanceof AppError) {
-    return res.status(err.statusCode).json({ error: err.message });
+    return { status: err.statusCode, message: err.message };
   }
-
-  // Страховка на випадок, якщо унікальність/існування запису не було перевірено
-  // заздалегідь на рівні сервісу — щоб віддати 400/404 замість голого 500.
+  if (err instanceof SyntaxError && "body" in err) {
+    return { status: 400, message: "Некоректний JSON у тілі запиту" };
+  }
+  if (isExposedRequestError(err)) {
+    return { status: err.status, message: requestErrorMessages[err.status] ?? DEFAULT_REQUEST_ERROR };
+  }
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
-    if (err.code === "P2002") {
-      const target = Array.isArray(err.meta?.target) ? err.meta.target.join(", ") : "поле";
-      return res.status(400).json({ error: `Значення поля "${target}" має бути унікальним` });
-    }
-    if (err.code === "P2025") {
-      return res.status(404).json({ error: "Запис не знайдено" });
-    }
+    return prismaErrors[err.code]?.(err);
   }
+  return undefined;
+}
 
+export function notFoundHandler(_req: Request, _res: Response, next: NextFunction) {
+  next(new AppError(404, "Маршрут не знайдено"));
+}
+
+export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+  const reply = replyFor(err);
+  if (reply) {
+    return res.status(reply.status).json({ error: reply.message });
+  }
   console.error(err);
-  return res.status(500).json({ error: "Внутрішня помилка сервера" });
+  return res.status(INTERNAL_ERROR.status).json({ error: INTERNAL_ERROR.message });
 }
