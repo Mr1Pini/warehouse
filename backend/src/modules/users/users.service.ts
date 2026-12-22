@@ -1,12 +1,12 @@
 import bcrypt from "bcrypt";
-import { Prisma } from "@prisma/client";
+import { Prisma, Role } from "@prisma/client";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../middleware/errorHandler";
 import { CreateUserInput, UpdateUserInput } from "./users.schema";
 
 const SALT_ROUNDS = 10;
 
-const publicSelect = {
+export const publicUserSelect = {
   id: true,
   full_name: true,
   email: true,
@@ -16,44 +16,47 @@ const publicSelect = {
 } satisfies Prisma.UserSelect;
 
 export async function listUsers() {
-  return prisma.user.findMany({ select: publicSelect, orderBy: { created_at: "asc" } });
+  return prisma.user.findMany({ select: publicUserSelect, orderBy: [{ is_active: "desc" }, { full_name: "asc" }] });
 }
 
 export async function getUserById(id: string) {
-  const user = await prisma.user.findUnique({ where: { id }, select: publicSelect });
+  const user = await prisma.user.findUnique({ where: { id }, select: publicUserSelect });
   if (!user) {
     throw new AppError(404, "Користувача не знайдено");
   }
   return user;
 }
 
-export async function createUser(input: CreateUserInput) {
-  const existing = await prisma.user.findUnique({ where: { email: input.email } });
-  if (existing) {
-    throw new AppError(400, "Користувач з таким email вже існує");
+async function ensureEmailFree(email: string, exceptId?: string) {
+  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing && existing.id !== exceptId) {
+    throw new AppError(409, "Користувач з таким email вже існує");
   }
+}
 
-  const password_hash = await bcrypt.hash(input.password, SALT_ROUNDS);
+export async function createUser(input: CreateUserInput) {
+  await ensureEmailFree(input.email);
 
   return prisma.user.create({
     data: {
       full_name: input.full_name,
       email: input.email,
-      password_hash,
+      password_hash: await bcrypt.hash(input.password, SALT_ROUNDS),
       role: input.role,
     },
-    select: publicSelect,
+    select: publicUserSelect,
   });
 }
 
-export async function updateUser(id: string, input: UpdateUserInput) {
+export async function updateUser(currentUserId: string, id: string, input: UpdateUserInput) {
   await getUserById(id);
 
+  if (id === currentUserId && (input.is_active === false || (input.role && input.role !== Role.ADMIN))) {
+    throw new AppError(400, "Не можна деактивувати власний обліковий запис або змінити собі роль");
+  }
+
   if (input.email) {
-    const existing = await prisma.user.findUnique({ where: { email: input.email } });
-    if (existing && existing.id !== id) {
-      throw new AppError(400, "Користувач з таким email вже існує");
-    }
+    await ensureEmailFree(input.email, id);
   }
 
   const data: Prisma.UserUpdateInput = {
@@ -67,5 +70,5 @@ export async function updateUser(id: string, input: UpdateUserInput) {
     data.password_hash = await bcrypt.hash(input.password, SALT_ROUNDS);
   }
 
-  return prisma.user.update({ where: { id }, data, select: publicSelect });
+  return prisma.user.update({ where: { id }, data, select: publicUserSelect });
 }

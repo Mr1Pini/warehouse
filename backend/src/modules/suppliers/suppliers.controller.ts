@@ -1,48 +1,23 @@
-import { NextFunction, Request, Response } from "express";
+import { asString, asyncHandler } from "../../lib/http";
 import * as suppliersService from "./suppliers.service";
 
-export async function listSuppliersHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const search = typeof req.query.search === "string" ? req.query.search : undefined;
-    const suppliers = await suppliersService.listSuppliers(search);
-    res.status(200).json(suppliers);
-  } catch (err) {
-    next(err);
-  }
-}
+export const listSuppliersHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await suppliersService.listSuppliers(asString(req.query.search)));
+});
 
-export async function getSupplierHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const supplier = await suppliersService.getSupplierById(req.params.id);
-    res.status(200).json(supplier);
-  } catch (err) {
-    next(err);
-  }
-}
+export const getSupplierHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await suppliersService.getSupplierById(req.params.id));
+});
 
-export async function createSupplierHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const supplier = await suppliersService.createSupplier(req.body);
-    res.status(201).json(supplier);
-  } catch (err) {
-    next(err);
-  }
-}
+export const createSupplierHandler = asyncHandler(async (req, res) => {
+  res.status(201).json(await suppliersService.createSupplier(req.body));
+});
 
-export async function updateSupplierHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    const supplier = await suppliersService.updateSupplier(req.params.id, req.body);
-    res.status(200).json(supplier);
-  } catch (err) {
-    next(err);
-  }
-}
+export const updateSupplierHandler = asyncHandler(async (req, res) => {
+  res.status(200).json(await suppliersService.updateSupplier(req.params.id, req.body));
+});
 
-export async function deleteSupplierHandler(req: Request, res: Response, next: NextFunction) {
-  try {
-    await suppliersService.deleteSupplier(req.params.id);
-    res.status(204).send();
-  } catch (err) {
-    next(err);
-  }
-}
+export const deleteSupplierHandler = asyncHandler(async (req, res) => {
+  await suppliersService.deleteSupplier(req.params.id);
+  res.status(204).end();
+});
