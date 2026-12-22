@@ -1,24 +1,23 @@
+import { NotificationKind, PurchaseOrderStatus, Role, TransactionType, Unit } from "@prisma/client";
 import type { ZodTypeAny } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import { loginSchema, registerSchema } from "../modules/auth/auth.schema";
-import { createUserSchema, updateUserSchema } from "../modules/users/users.schema";
-import { createSupplierSchema, updateSupplierSchema } from "../modules/suppliers/suppliers.schema";
-import { createProductSchema, updateProductSchema } from "../modules/products/products.schema";
+import { EXPORT_FORMATS } from "../lib/http";
+import { ADMIN_ONLY, ALL_ROLES, MANAGEMENT } from "../middleware/requireRole";
+import { loginSchema } from "../modules/auth";
+import { createUserSchema, updateUserSchema } from "../modules/users";
+import { createSupplierSchema, updateSupplierSchema } from "../modules/suppliers";
+import { STOCK_STATUSES, createProductSchema, updateProductSchema } from "../modules/products";
+import { createMenuItemSchema, updateMenuItemSchema } from "../modules/menu";
+import { createSaleSchema, previewSaleSchema } from "../modules/sales";
+import { createIncomingSchema, createWriteOffSchema } from "../modules/transactions";
+import { createSessionSchema } from "../modules/inventory";
 import {
-  createIncomingSchema,
-  createOutgoingSchema,
-  createWriteOffSchema,
-} from "../modules/transactions/transactions.schema";
-import { createCheckSchema } from "../modules/inventory/inventory.schema";
+  createOrderSchema,
+  generateOrdersSchema,
+  receiveOrderSchema,
+  updateOrderSchema,
+} from "../modules/purchase-orders";
 
-type Role = "ADMIN" | "MANAGER" | "STOREKEEPER";
-const ALL_ROLES: Role[] = ["ADMIN", "MANAGER", "STOREKEEPER"];
-const MANAGERS: Role[] = ["ADMIN", "MANAGER"];
-
-// Схеми тіл запитів генеруються з тих самих zod-схем, що валідують запити в
-// роутах (middleware validate) — тому документація не може розійтись з реальною
-// валідацією. .strict() у схемах транзакцій перетворюється на
-// additionalProperties: false.
 function fromZod(schema: ZodTypeAny): Record<string, unknown> {
   const json = zodToJsonSchema(schema, { target: "openApi3", $refStrategy: "none" }) as Record<string, unknown>;
   delete json.$schema;
@@ -34,730 +33,597 @@ const bool = { type: "boolean" };
 const uuid = { type: "string", format: "uuid" };
 const dateTime = { type: "string", format: "date-time" };
 const arrayOf = (items: unknown) => ({ type: "array", items });
-
-const json = (schema: unknown, example?: unknown) => ({
-  "application/json": { schema, ...(example !== undefined ? { example } : {}) },
+const object = (properties: Record<string, unknown>, description?: string) => ({
+  type: "object",
+  ...(description ? { description } : {}),
+  properties,
 });
 
+const json = (schema: unknown) => ({ "application/json": { schema } });
+
 const errorDescriptions: Record<number, string> = {
-  400: "Помилка валідації вхідних даних або порушення бізнес-правила",
-  401: "Токен відсутній, недійсний або прострочений",
-  403: "Роль користувача не має доступу до цієї дії",
+  400: "Помилка валідації або порушення бізнес-правила",
+  401: "Токен відсутній, недійсний, або користувача деактивовано",
+  403: "Роль не має доступу до цієї дії",
   404: "Запис не знайдено",
-  409: "Конфлікт стану",
+  409: "Конфлікт стану: недостатньо залишку, дублікат, закритий документ",
+  429: "Забагато спроб входу",
 };
 
-const idParam = {
-  name: "id",
-  in: "path",
-  required: true,
-  description: "Ідентифікатор запису (UUID)",
-  schema: uuid,
-};
-
-const query = (name: string, description: string, schema: Record<string, unknown> = str, required = false) => ({
+const param = (name: string, description: string, schema: Record<string, unknown> = str) => ({
   name,
   in: "query",
-  required,
+  required: false,
   description,
   schema,
 });
 
-const pageParam = query("page", "Номер сторінки (по 20 записів на сторінці), за замовчуванням 1", { type: "integer", minimum: 1, default: 1 });
-const fromParam = query("from", "Початок періоду: YYYY-MM-DD або ISO-дата (включно)");
-const toParam = query("to", "Кінець періоду: YYYY-MM-DD (включно до кінця доби) або ISO-дата");
+const idParam = { name: "id", in: "path", required: true, description: "UUID запису", schema: uuid };
+const orderIdParam = { name: "id", in: "path", required: true, description: "Номер замовлення", schema: int };
+const pageParam = param("page", "Сторінка, по 20 записів", { type: "integer", minimum: 1, default: 1 });
+const fromParam = param("from", "Початок періоду, YYYY-MM-DD");
+const analyticsFromParam = param("from", "Початок періоду, YYYY-MM-DD. Без нього - 30 днів, що закінчуються датою to");
+const toParam = param("to", "Кінець періоду, YYYY-MM-DD, включно");
+const formatParam = param("format", "Формат файлу", { type: "string", enum: EXPORT_FORMATS, default: "pdf" });
+const groupByParam = param("groupBy", "Групування", { type: "string", enum: ["day", "week"], default: "day" });
 
-interface OpOptions {
+const PDF = "application/pdf";
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const fileContent = {
+  [PDF]: { schema: { type: "string", format: "binary" } },
+  [XLSX]: { schema: { type: "string", format: "binary" } },
+};
+
+interface OperationOptions {
   tag: string;
   summary: string;
   description?: string;
-  /** undefined = публічний ендпоінт; інакше — ролі, яким дозволено виклик */
   roles?: Role[];
   parameters?: unknown[];
-  body?: { schema: unknown; example?: unknown };
-  ok: { status?: string; description: string; content?: unknown };
+  body?: string;
+  ok: { status?: string; description: string; schema?: unknown; file?: boolean };
   errors?: number[];
 }
 
-function op(o: OpOptions) {
-  const errors = new Set<number>(o.errors ?? []);
-  if (o.roles) {
+function operation(options: OperationOptions) {
+  const errors = new Set<number>(options.errors ?? []);
+  if (options.roles) {
     errors.add(401);
-    if (o.roles.length < ALL_ROLES.length) errors.add(403);
+    if (options.roles.length < ALL_ROLES.length) {
+      errors.add(403);
+    }
   }
-  if (o.body) errors.add(400);
+  if (options.body) {
+    errors.add(400);
+  }
 
-  const responses: Record<string, unknown> = {
-    [o.ok.status ?? "200"]: { description: o.ok.description, ...(o.ok.content ? { content: o.ok.content } : {}) },
-  };
+  const success = options.ok.file
+    ? { description: options.ok.description, content: fileContent }
+    : { description: options.ok.description, ...(options.ok.schema ? { content: json(options.ok.schema) } : {}) };
+
+  const responses: Record<string, unknown> = { [options.ok.status ?? "200"]: success };
   for (const code of [...errors].sort()) {
     responses[String(code)] = { description: errorDescriptions[code], content: json(ref("Error")) };
   }
 
-  const access = o.roles
-    ? `**Доступ:** ${o.roles.join(", ")}`
-    : "**Доступ:** публічний (токен не потрібен)";
+  const access = options.roles ? `**Доступ:** ${options.roles.join(", ")}` : "**Доступ:** публічний";
 
   return {
-    tags: [o.tag],
-    summary: o.summary,
-    description: [o.description, access].filter(Boolean).join("\n\n"),
-    ...(o.roles ? {} : { security: [] }),
-    "x-roles": o.roles ?? [],
-    ...(o.parameters ? { parameters: o.parameters } : {}),
-    ...(o.body
-      ? { requestBody: { required: true, content: json(o.body.schema, o.body.example) } }
-      : {}),
+    tags: [options.tag],
+    summary: options.summary,
+    description: [options.description, access].filter(Boolean).join("\n\n"),
+    ...(options.roles ? {} : { security: [] }),
+    ...(options.parameters ? { parameters: options.parameters } : {}),
+    ...(options.body ? { requestBody: { required: true, content: json(ref(options.body)) } } : {}),
     responses,
   };
 }
 
-const paged = (item: unknown, extra: Record<string, unknown> = {}) => ({
-  type: "object",
-  properties: {
-    items: arrayOf(item),
-    total: int,
-    ...extra,
-    page: int,
-    page_size: int,
-    total_pages: int,
-  },
-});
+const paged = (item: unknown, extra: Record<string, unknown> = {}) =>
+  object({ items: arrayOf(item), total: int, ...extra, page: int, page_size: int, total_pages: int });
 
-const PDF = "application/pdf";
-const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-const binary = (mime: string) => ({ [mime]: { schema: { type: "string", format: "binary" } } });
-const formatParam = (values: string[], required = true) =>
-  query("format", `Формат файлу: ${values.join(" або ")}`, { type: "string", enum: values }, required);
-
-const trendResponse = (label: string) => ({
-  type: "object",
-  description: label,
-  properties: {
-    group_by: { type: "string", enum: ["day", "week"] },
-    from: dateTime,
-    to: dateTime,
-    total_revenue: num,
-    total_units: int,
-    points: arrayOf({
-      type: "object",
-      properties: { period: { type: "string", description: "Дата (для тижня — понеділок)" }, revenue: num, units: int, orders: int },
-    }),
-  },
-});
-
-const trendParams = [
-  fromParam,
-  toParam,
-  query("groupBy", "Групування: по днях або по тижнях", { type: "string", enum: ["day", "week"], default: "day" }),
-];
+const productRef = object({ id: uuid, sku: str, name: str, unit: ref("Unit") });
 
 const schemas = {
-  Error: { type: "object", properties: { error: str }, required: ["error"], example: { error: "Недостатньо залишку" } },
+  Error: { ...object({ error: str }), required: ["error"], example: { error: "Недостатньо \"Молоко 3,2%\": є 1,5 л, потрібно 2 л" } },
   Role: { type: "string", enum: ALL_ROLES },
-  TransactionType: { type: "string", enum: ["INCOMING", "OUTGOING", "WRITE_OFF", "ADJUSTMENT"] },
-  User: {
-    type: "object",
-    properties: { id: uuid, full_name: str, email: str, role: ref("Role"), is_active: bool, created_at: dateTime },
-  },
-  AuthResponse: {
-    type: "object",
-    properties: {
-      token: { type: "string", description: "JWT з payload { userId, role }" },
-      user: { type: "object", properties: { id: uuid, full_name: str, email: str, role: ref("Role") } },
-    },
-  },
-  Supplier: {
-    type: "object",
-    properties: {
-      id: uuid,
-      name: str,
-      contact_info: nullable(str),
-      rating: nullable({ type: "number", description: "% виконання поставок; перераховується автоматично після кожного приходу" }),
-      created_at: dateTime,
-    },
-  },
-  Product: {
-    type: "object",
-    properties: {
-      id: uuid,
-      sku: str,
-      name: str,
-      category: str,
-      purchase_price: num,
-      selling_price: num,
-      quantity: { type: "integer", description: "Поточний залишок — змінюється лише операціями, вручну не редагується" },
-      min_threshold: { type: "integer", description: "Поріг дефіциту" },
-      supplier_id: nullable(uuid),
-      supplier: nullable({ type: "object", properties: { id: uuid, name: str } }),
-      is_active: bool,
-      created_at: dateTime,
-      updated_at: dateTime,
-    },
-  },
-  TransactionItem: {
-    type: "object",
-    properties: {
-      id: uuid,
-      transaction_id: uuid,
-      product_id: uuid,
-      ordered_quantity: nullable({ type: "integer", description: "Лише для приходу" }),
-      quantity: { type: "integer", description: "Фактична кількість" },
-      price: { type: "number", description: "Знімок ціни на момент операції" },
-      total: num,
-      product: { type: "object", properties: { id: uuid, sku: str, name: str, category: str } },
-    },
-  },
-  Transaction: {
-    type: "object",
-    properties: {
-      id: uuid,
-      user_id: uuid,
-      type: ref("TransactionType"),
-      client_name: nullable(str),
-      supplier_id: nullable(uuid),
-      reason: nullable(str),
-      created_at: dateTime,
-      user: { type: "object", properties: { id: uuid, full_name: str, email: str } },
-      supplier: nullable({ type: "object", properties: { id: uuid, name: str } }),
-      items: arrayOf(ref("TransactionItem")),
-      total_amount: num,
-      inventory_check: nullable({
-        type: "object",
-        description: "Лише в GET /transactions/{id} для коригувань (ADJUSTMENT)",
-        properties: { expected_qty: int, actual_qty: int, difference: int },
+  Unit: { type: "string", enum: Object.values(Unit), description: "кг, л або шт" },
+  StockStatus: { type: "string", enum: STOCK_STATUSES },
+  TransactionType: { type: "string", enum: Object.values(TransactionType) },
+  OrderStatus: { type: "string", enum: Object.values(PurchaseOrderStatus) },
+  User: object({ id: uuid, full_name: str, email: str, role: ref("Role"), is_active: bool, created_at: dateTime }),
+  AuthResponse: object({ token: str, user: ref("User") }),
+  Supplier: object({
+    id: uuid,
+    name: str,
+    contact_info: nullable(str),
+    rating: nullable({ type: "number", description: "% поставленого від замовленого" }),
+    products_count: int,
+    deliveries_count: int,
+  }),
+  Product: object({
+    id: uuid,
+    sku: str,
+    barcode: nullable(str),
+    name: str,
+    category: str,
+    unit: ref("Unit"),
+    quantity: { type: "number", description: "Змінюється лише операціями" },
+    purchase_price: { type: "number", description: "Ціна за кг, л або шт" },
+    min_threshold: { type: "number", description: "Поріг дефіциту" },
+    par_level: { type: "number", description: "Норма запасу, до якої дозамовляємо" },
+    shelf_life_days: nullable({ type: "integer", description: "Термін придатності за замовчуванням для нових партій" }),
+    status: ref("StockStatus"),
+    stock_value: num,
+    supplier: nullable(object({ id: uuid, name: str })),
+    is_active: bool,
+  }),
+  MenuItem: object({
+    id: uuid,
+    name: str,
+    category: str,
+    price: num,
+    is_active: bool,
+    recipe: arrayOf(object({ product_id: uuid, quantity: num, cost: num, product: productRef })),
+    cost_per_serving: num,
+    margin: num,
+    food_cost_percent: num,
+    available_portions: int,
+    limiting_product: nullable(str),
+  }),
+  SalePreview: object({
+    ingredients: arrayOf(object({ product_id: uuid, name: str, unit: ref("Unit"), required: num, available: num, enough: bool })),
+    revenue: num,
+    cost: num,
+    can_submit: bool,
+  }),
+  Sale: object({
+    id: uuid,
+    note: nullable(str),
+    created_at: dateTime,
+    user: object({ id: uuid, full_name: str }),
+    items: arrayOf(object({ menu_item_id: uuid, quantity: int, price: num, unit_cost: num })),
+    portions: int,
+    revenue: num,
+    cost: num,
+    food_cost_percent: num,
+  }),
+  Transaction: object({
+    id: uuid,
+    type: ref("TransactionType"),
+    reason: nullable(str),
+    created_at: dateTime,
+    user: object({ id: uuid, full_name: str }),
+    supplier: nullable(object({ id: uuid, name: str })),
+    purchase_order: nullable(object({ id: int })),
+    items: arrayOf(
+      object({
+        product_id: uuid,
+        ordered_quantity: nullable(num),
+        quantity: { type: "number", description: "Для коригування зі знаком" },
+        price: num,
+        total: num,
+        product: productRef,
       }),
-    },
-  },
-  InventoryCheck: {
-    type: "object",
-    properties: {
+    ),
+    total_amount: num,
+  }),
+  InventorySession: object({
+    id: uuid,
+    note: nullable(str),
+    created_at: dateTime,
+    user: object({ id: uuid, full_name: str }),
+    transaction: nullable(object({ id: uuid })),
+    counts: arrayOf(
+      object({ product: productRef, expected_qty: num, actual_qty: num, difference: num, price: num, difference_value: num }),
+    ),
+    positions: int,
+    mismatches: int,
+    shortage_value: num,
+    surplus_value: num,
+  }),
+  PurchaseOrder: object({
+    id: int,
+    number: { type: "string", example: "ЗП-00012" },
+    status: ref("OrderStatus"),
+    note: nullable(str),
+    created_at: dateTime,
+    sent_at: nullable(dateTime),
+    received_at: nullable(dateTime),
+    supplier: object({ id: uuid, name: str, contact_info: nullable(str) }),
+    items: arrayOf(object({ product_id: uuid, quantity: num, price: num, total: num, product: productRef })),
+    total_amount: num,
+  }),
+  OrderSuggestion: object({
+    supplier: nullable(object({ id: uuid, name: str })),
+    items: arrayOf(
+      object({ product_id: uuid, name: str, unit: ref("Unit"), quantity: num, par_level: num, suggested_quantity: num, price: num, total: num, already_ordered: bool }),
+    ),
+    total_amount: num,
+  }),
+  StockBatch: object(
+    {
       id: uuid,
-      product_id: uuid,
-      user_id: uuid,
-      expected_qty: int,
-      actual_qty: int,
-      difference: int,
-      transaction_id: nullable({ ...uuid, description: "Заповнено лише якщо була розбіжність" }),
-      created_at: dateTime,
-      product: { type: "object", properties: { id: uuid, sku: str, name: str, category: str } },
-      user: { type: "object", properties: { id: uuid, full_name: str } },
-      transaction: nullable({ type: "object", properties: { id: uuid, type: ref("TransactionType"), created_at: dateTime } }),
+      initial_qty: num,
+      remaining_qty: num,
+      received_at: dateTime,
+      expires_at: nullable(dateTime),
+      days_left: nullable(int),
+      is_expired: bool,
     },
-  },
-  Notification: {
-    type: "object",
-    properties: {
-      id: uuid,
-      product_id: uuid,
-      message: str,
-      is_read: bool,
-      created_at: dateTime,
-      product: { type: "object", properties: { id: uuid, sku: str, name: str, quantity: int, min_threshold: int } },
-    },
-  },
-  TransactionPage: paged(ref("Transaction")),
-  InventoryCheckPage: paged(ref("InventoryCheck")),
-  NotificationPage: paged(ref("Notification"), { unread_count: int }),
+    "Партія приходу. Витрата списує спершу партію з найближчим терміном (FEFO)",
+  ),
+  Notification: object({
+    id: uuid,
+    kind: { type: "string", enum: Object.values(NotificationKind) },
+    message: str,
+    is_read: bool,
+    created_at: dateTime,
+    product: object({ id: uuid, sku: str, name: str, unit: ref("Unit"), quantity: num, min_threshold: num }),
+    batch: nullable(object({ id: uuid, remaining_qty: num, expires_at: nullable(dateTime) })),
+  }),
   LoginBody: fromZod(loginSchema),
-  RegisterBody: fromZod(registerSchema),
   CreateUserBody: fromZod(createUserSchema),
   UpdateUserBody: fromZod(updateUserSchema),
   CreateSupplierBody: fromZod(createSupplierSchema),
   UpdateSupplierBody: fromZod(updateSupplierSchema),
   CreateProductBody: fromZod(createProductSchema),
   UpdateProductBody: fromZod(updateProductSchema),
+  CreateMenuItemBody: fromZod(createMenuItemSchema),
+  UpdateMenuItemBody: fromZod(updateMenuItemSchema),
+  PreviewSaleBody: fromZod(previewSaleSchema),
+  CreateSaleBody: fromZod(createSaleSchema),
   CreateIncomingBody: fromZod(createIncomingSchema),
-  CreateOutgoingBody: fromZod(createOutgoingSchema),
   CreateWriteOffBody: fromZod(createWriteOffSchema),
-  CreateCheckBody: fromZod(createCheckSchema),
+  CreateInventoryBody: fromZod(createSessionSchema),
+  CreateOrderBody: fromZod(createOrderSchema),
+  UpdateOrderBody: fromZod(updateOrderSchema),
+  GenerateOrdersBody: fromZod(generateOrdersSchema),
+  ReceiveOrderBody: fromZod(receiveOrderSchema),
 };
 
 const description = `
-REST API системи управління складським обліком та аналізу товарообігу.
+REST API складського обліку кав'ярні Tiger Tea.
 
-## Автентифікація
+## Як увійти
 
-1. Отримайте токен: \`POST /auth/login\` (або \`POST /auth/register\`).
-2. Натисніть **Authorize** угорі й вставте значення поля \`token\` (без слова Bearer).
-3. Усі захищені запити передають заголовок \`Authorization: Bearer <token>\`.
+1. \`POST /auth/login\` з демо-акаунтом із README.
+2. Натисніть **Authorize** і вставте значення \`token\`.
 
-Токен — JWT із payload \`{ userId, role }\`. Без токена захищені маршрути повертають **401**, з токеном, але забороненою роллю — **403** (перевірка ролі виконується до бізнес-логіки).
+Кожен запит перевіряє, що користувач досі активний, і бере роль з бази, тому деактивація або зміна ролі діє одразу.
 
-## Ролі доступу (RBAC)
+## Ролі
 
-| Дія | ADMIN | MANAGER | STOREKEEPER |
+| Дія | ADMIN | MANAGER | BARISTA |
 |---|:---:|:---:|:---:|
-| Керування користувачами | ✅ | ❌ | ❌ |
-| Товари / постачальники: запис | ✅ | ✅ | ❌ (лише перегляд) |
-| Прихід / продаж / списання | ✅ | ✅ | ✅ |
-| Інвентаризація | ✅ | ✅ | ✅ |
-| Аналітика | ✅ | ✅ | ❌ |
-| Зведені звіти (PDF/Excel) | ✅ | ✅ | ❌ |
-| Звіт по персоналу | ✅ | ❌ | ❌ |
-| Експорт накладної | ✅ | ✅ | лише власні |
+| Користувачі | так | ні | ні |
+| Інгредієнти, меню, постачальники: зміни | так | так | перегляд |
+| Продажі, прихід, списання, інвентаризація | так | так | так |
+| Прийом замовлення постачальника | так | так | так |
+| Формування і надсилання замовлень | так | так | ні |
+| Прогноз запасів | так | так | так |
+| Фінансова аналітика і зведені звіти | так | так | ні |
+| Звіт по працівнику | так | ні | ні |
+| Документ операції у PDF/Excel | так | так | лише власні |
 
-## Особливості
+## Правила обліку
 
-- Усі операції, що змінюють залишок, виконуються **атомарно** в одній транзакції БД; продаж/списання більше за залишок повертає **400** і не змінює даних.
-- Користувачі та товари не видаляються фізично — деактивуються через \`PATCH\` з \`is_active: false\`.
-- Гроші повертаються числами (\`number\`), дати — у форматі ISO 8601.
-- Помилки мають вигляд \`{ "error": "текст" }\`.
+- Залишок змінюється тільки операціями, кожна виконується однією транзакцією БД.
+- Продаж напою списує інгредієнти за техкартою. Якщо чогось бракує, продаж не проводиться (409).
+- Інвентаризація фіксує всі розбіжності одним документом коригування.
+- Кількості в кг, л або шт з точністю до 0,001, штучні позиції лише цілими.
 `.trim();
 
 const tags = [
-  { name: "Auth", description: "Реєстрація й вхід, видача JWT" },
-  { name: "Users", description: "Керування користувачами (лише ADMIN)" },
+  { name: "Auth", description: "Вхід і поточний користувач" },
+  { name: "Users", description: "Працівники (ADMIN)" },
   { name: "Suppliers", description: "Постачальники та їхній рейтинг" },
-  { name: "Products", description: "Каталог товарів, пошук і фільтри" },
-  { name: "Transactions", description: "Складські операції: прихід, продаж, списання, журнал накладних" },
-  { name: "Inventory", description: "Інвентаризація й автоматичні коригування залишків" },
-  { name: "Notifications", description: "Сповіщення про дефіцит за пороговими значеннями" },
-  { name: "Analytics", description: "Товарообіг, динаміка, маржа, неліквід (ADMIN/MANAGER)" },
-  { name: "Reports", description: "Експорт звітів і накладних у PDF/Excel" },
-  { name: "System", description: "Службові ендпоінти" },
+  { name: "Products", description: "Інгредієнти й витратні матеріали" },
+  { name: "Menu", description: "Напої та техкарти" },
+  { name: "Sales", description: "Продажі напоїв зі списанням інгредієнтів" },
+  { name: "Transactions", description: "Прихід, списання, журнал операцій" },
+  { name: "Inventory", description: "Інвентаризація" },
+  { name: "PurchaseOrders", description: "Замовлення постачальникам" },
+  { name: "Notifications", description: "Сповіщення про дефіцит" },
+  { name: "Analytics", description: "Фудкост, динаміка, прогноз запасів" },
+  { name: "Reports", description: "Звіти PDF/Excel" },
+  { name: "System", description: "Службове" },
 ];
 
 const paths = {
   "/health": {
-    get: op({
-      tag: "System",
-      summary: "Перевірка працездатності",
-      ok: { description: "Сервіс працює", content: json({ type: "object", properties: { status: { type: "string", example: "ok" } } }) },
-    }),
-  },
-
-  "/auth/register": {
-    post: op({
-      tag: "Auth",
-      summary: "Реєстрація користувача",
-      description: "Створює обліковий запис, пароль зберігається як bcrypt-хеш. Одразу повертає JWT.",
-      body: {
-        schema: ref("RegisterBody"),
-        example: { full_name: "Іван Петренко", email: "ivan@example.com", password: "test1234", role: "MANAGER" },
-      },
-      ok: { status: "201", description: "Користувача створено", content: json(ref("AuthResponse")) },
-      errors: [409],
-    }),
+    get: operation({ tag: "System", summary: "Перевірка працездатності", ok: { description: "Сервіс працює" } }),
   },
   "/auth/login": {
-    post: op({
+    post: operation({
       tag: "Auth",
-      summary: "Вхід (отримання JWT)",
-      description: "Деактивований користувач увійти не може.",
-      body: { schema: ref("LoginBody"), example: { email: "admin@test.com", password: "test1234" } },
-      ok: { description: "Токен видано", content: json(ref("AuthResponse")) },
-      errors: [401],
+      summary: "Вхід",
+      body: "LoginBody",
+      ok: { description: "Токен і користувач", schema: ref("AuthResponse") },
+      errors: [401, 429],
     }),
   },
-
+  "/auth/me": {
+    get: operation({ tag: "Auth", summary: "Поточний користувач", roles: ALL_ROLES, ok: { description: "Користувач", schema: ref("User") } }),
+  },
   "/users": {
-    get: op({
-      tag: "Users",
-      summary: "Список користувачів",
-      roles: ["ADMIN"],
-      ok: { description: "Користувачі (без password_hash)", content: json(arrayOf(ref("User"))) },
-    }),
-    post: op({
-      tag: "Users",
-      summary: "Створити користувача",
-      roles: ["ADMIN"],
-      body: { schema: ref("CreateUserBody") },
-      ok: { status: "201", description: "Користувача створено", content: json(ref("User")) },
-    }),
+    get: operation({ tag: "Users", summary: "Список працівників", roles: ADMIN_ONLY, ok: { description: "Працівники", schema: arrayOf(ref("User")) } }),
+    post: operation({ tag: "Users", summary: "Додати працівника", roles: ADMIN_ONLY, body: "CreateUserBody", ok: { status: "201", description: "Створено", schema: ref("User") }, errors: [409] }),
   },
   "/users/{id}": {
-    get: op({
+    get: operation({ tag: "Users", summary: "Працівник", roles: ADMIN_ONLY, parameters: [idParam], ok: { description: "Працівник", schema: ref("User") }, errors: [404] }),
+    patch: operation({
       tag: "Users",
-      summary: "Отримати користувача",
-      roles: ["ADMIN"],
+      summary: "Змінити працівника",
+      description: "Адміністратор не може деактивувати себе чи зняти з себе роль ADMIN.",
+      roles: ADMIN_ONLY,
       parameters: [idParam],
-      ok: { description: "Користувач", content: json(ref("User")) },
-      errors: [404],
-    }),
-    patch: op({
-      tag: "Users",
-      summary: "Редагувати / деактивувати користувача",
-      description: "Усі поля необов'язкові. Деактивація — `is_active: false` (фізичного видалення немає).",
-      roles: ["ADMIN"],
-      parameters: [idParam],
-      body: { schema: ref("UpdateUserBody"), example: { is_active: false } },
-      ok: { description: "Оновлений користувач", content: json(ref("User")) },
-      errors: [404],
+      body: "UpdateUserBody",
+      ok: { description: "Оновлено", schema: ref("User") },
+      errors: [404, 409],
     }),
   },
-
   "/suppliers": {
-    get: op({
-      tag: "Suppliers",
-      summary: "Список постачальників",
-      roles: ALL_ROLES,
-      parameters: [query("search", "Пошук за назвою (без урахування регістру)")],
-      ok: { description: "Постачальники", content: json(arrayOf(ref("Supplier"))) },
-    }),
-    post: op({
-      tag: "Suppliers",
-      summary: "Створити постачальника",
-      description: "Поле `rating` вручну не задається — воно рахується автоматично з приходів.",
-      roles: MANAGERS,
-      body: { schema: ref("CreateSupplierBody") },
-      ok: { status: "201", description: "Постачальника створено", content: json(ref("Supplier")) },
-    }),
+    get: operation({ tag: "Suppliers", summary: "Постачальники", roles: ALL_ROLES, ok: { description: "Список", schema: arrayOf(ref("Supplier")) } }),
+    post: operation({ tag: "Suppliers", summary: "Додати постачальника", roles: MANAGEMENT, body: "CreateSupplierBody", ok: { status: "201", description: "Створено", schema: ref("Supplier") }, errors: [409] }),
   },
   "/suppliers/{id}": {
-    get: op({
-      tag: "Suppliers",
-      summary: "Отримати постачальника",
+    get: operation({ tag: "Suppliers", summary: "Постачальник з позиціями й поставками", roles: ALL_ROLES, parameters: [idParam], ok: { description: "Постачальник", schema: ref("Supplier") }, errors: [404] }),
+    patch: operation({ tag: "Suppliers", summary: "Змінити постачальника", roles: MANAGEMENT, parameters: [idParam], body: "UpdateSupplierBody", ok: { description: "Оновлено", schema: ref("Supplier") }, errors: [404, 409] }),
+    delete: operation({ tag: "Suppliers", summary: "Видалити постачальника без історії", roles: MANAGEMENT, parameters: [idParam], ok: { status: "204", description: "Видалено" }, errors: [404, 409] }),
+  },
+  "/products": {
+    get: operation({
+      tag: "Products",
+      summary: "Інгредієнти",
       roles: ALL_ROLES,
-      parameters: [idParam],
-      ok: { description: "Постачальник", content: json(ref("Supplier")) },
+      parameters: [
+        param("search", "Назва, артикул або штрихкод"),
+        param("category", "Категорія"),
+        param("status", "Стан запасу", ref("StockStatus")),
+        param("include_inactive", "Показати неактивні", { type: "string", enum: ["true", "false"] }),
+      ],
+      ok: { description: "Список", schema: arrayOf(ref("Product")) },
+      errors: [400],
+    }),
+    post: operation({ tag: "Products", summary: "Додати інгредієнт", description: "Залишок стартує з 0 і зростає тільки приходом.", roles: MANAGEMENT, body: "CreateProductBody", ok: { status: "201", description: "Створено", schema: ref("Product") }, errors: [409] }),
+  },
+  "/products/categories": {
+    get: operation({ tag: "Products", summary: "Категорії", roles: ALL_ROLES, ok: { description: "Назви категорій", schema: arrayOf(str) } }),
+  },
+  "/products/barcode/{barcode}": {
+    get: operation({
+      tag: "Products",
+      summary: "Пошук за штрихкодом",
+      description: "Використовується сканером камери на приході та інвентаризації.",
+      roles: ALL_ROLES,
+      parameters: [{ name: "barcode", in: "path", required: true, schema: str }],
+      ok: { description: "Позиція", schema: ref("Product") },
       errors: [404],
     }),
-    patch: op({
-      tag: "Suppliers",
-      summary: "Редагувати постачальника",
-      roles: MANAGERS,
-      parameters: [idParam],
-      body: { schema: ref("UpdateSupplierBody") },
-      ok: { description: "Оновлений постачальник", content: json(ref("Supplier")) },
-      errors: [404],
+  },
+  "/products/expiring": {
+    get: operation({
+      tag: "Products",
+      summary: "Партії з терміном, що спливає",
+      description: "Прострочені партії й ті, що спливають протягом days днів (за замовчуванням 3, максимум 30).",
+      roles: ALL_ROLES,
+      parameters: [param("days", "Горизонт у днях", int)],
+      ok: { description: "Партії", schema: object({ days: int, items: arrayOf(ref("StockBatch")) }) },
     }),
-    delete: op({
-      tag: "Suppliers",
-      summary: "Видалити постачальника",
-      description: "Заборонено, якщо є пов'язані товари або транзакції — щоб не ламати історію накладних.",
-      roles: MANAGERS,
-      parameters: [idParam],
-      ok: { status: "204", description: "Видалено" },
+  },
+  "/products/{id}/movement": {
+    get: operation({
+      tag: "Products",
+      summary: "Картка руху позиції",
+      description: "Щоденний прихід, витрата й залишок на кінець дня, відновлені з журналу; середня витрата, на скільки днів вистачить, напої з цим інгредієнтом і партії.",
+      roles: ALL_ROLES,
+      parameters: [idParam, param("days", "Період: 7, 30 або 90 днів", int)],
+      ok: { description: "Рух позиції" },
       errors: [400, 404],
     }),
   },
-
-  "/products": {
-    get: op({
+  "/products/{id}/barcode": {
+    post: operation({
       tag: "Products",
-      summary: "Список товарів",
-      roles: ALL_ROLES,
-      parameters: [
-        query("search", "Пошук за назвою або SKU (без урахування регістру)"),
-        query("category", "Точний збіг категорії"),
-      ],
-      ok: { description: "Товари (разом з неактивними)", content: json(arrayOf(ref("Product"))) },
-    }),
-    post: op({
-      tag: "Products",
-      summary: "Створити товар",
-      description:
-        "SKU унікальний (дубль → 400). Початковий залишок завжди 0 — залишок змінюється лише складськими операціями.",
-      roles: MANAGERS,
-      body: {
-        schema: ref("CreateProductBody"),
-        example: { sku: "SKU-001", name: "Ноутбук Lenovo", category: "Ноутбуки", purchase_price: 24000, selling_price: 31200, min_threshold: 5 },
-      },
-      ok: { status: "201", description: "Товар створено", content: json(ref("Product")) },
+      summary: "Присвоїти внутрішній штрихкод",
+      description: "Генерує EAN-13 з префіксом 2000 для позицій без заводського коду (розфасовка, власні заготовки).",
+      roles: MANAGEMENT,
+      parameters: [idParam],
+      ok: { description: "Позиція зі штрихкодом", schema: ref("Product") },
+      errors: [404, 409],
     }),
   },
   "/products/{id}": {
-    get: op({
-      tag: "Products",
-      summary: "Отримати товар",
+    get: operation({ tag: "Products", summary: "Інгредієнт", roles: ALL_ROLES, parameters: [idParam], ok: { description: "Позиція", schema: ref("Product") }, errors: [404] }),
+    patch: operation({ tag: "Products", summary: "Змінити інгредієнт", roles: MANAGEMENT, parameters: [idParam], body: "UpdateProductBody", ok: { description: "Оновлено", schema: ref("Product") }, errors: [404, 409] }),
+  },
+  "/menu": {
+    get: operation({
+      tag: "Menu",
+      summary: "Меню з собівартістю",
       roles: ALL_ROLES,
-      parameters: [idParam],
-      ok: { description: "Товар", content: json(ref("Product")) },
-      errors: [404],
+      parameters: [param("search", "Назва"), param("category", "Категорія"), param("include_inactive", "Показати приховані")],
+      ok: { description: "Напої", schema: arrayOf(ref("MenuItem")) },
     }),
-    patch: op({
-      tag: "Products",
-      summary: "Редагувати / деактивувати товар",
-      description: "Деактивація — `is_active: false`. Залишок (`quantity`) через цей ендпоінт змінити неможливо.",
-      roles: MANAGERS,
-      parameters: [idParam],
-      body: { schema: ref("UpdateProductBody"), example: { is_active: false } },
-      ok: { description: "Оновлений товар", content: json(ref("Product")) },
-      errors: [404],
+    post: operation({ tag: "Menu", summary: "Додати напій з техкартою", roles: MANAGEMENT, body: "CreateMenuItemBody", ok: { status: "201", description: "Створено", schema: ref("MenuItem") }, errors: [409] }),
+  },
+  "/menu/{id}": {
+    get: operation({ tag: "Menu", summary: "Напій", roles: ALL_ROLES, parameters: [idParam], ok: { description: "Напій", schema: ref("MenuItem") }, errors: [404] }),
+    patch: operation({ tag: "Menu", summary: "Змінити напій або техкарту", roles: MANAGEMENT, parameters: [idParam], body: "UpdateMenuItemBody", ok: { description: "Оновлено", schema: ref("MenuItem") }, errors: [404, 409] }),
+  },
+  "/sales": {
+    get: operation({ tag: "Sales", summary: "Журнал продажів", roles: ALL_ROLES, parameters: [fromParam, toParam, param("user_id", "Працівник", uuid), pageParam], ok: { description: "Сторінка", schema: paged(ref("Sale")) } }),
+    post: operation({
+      tag: "Sales",
+      summary: "Провести продаж",
+      description: "Списує інгредієнти за техкартами одним документом витрати.",
+      roles: ALL_ROLES,
+      body: "CreateSaleBody",
+      ok: { status: "201", description: "Продаж", schema: ref("Sale") },
+      errors: [409],
     }),
   },
-
+  "/sales/preview": {
+    post: operation({ tag: "Sales", summary: "Попередній розрахунок витрати", roles: ALL_ROLES, body: "PreviewSaleBody", ok: { description: "Потреба в інгредієнтах", schema: ref("SalePreview") } }),
+  },
+  "/sales/{id}": {
+    get: operation({ tag: "Sales", summary: "Продаж", roles: ALL_ROLES, parameters: [idParam], ok: { description: "Продаж", schema: ref("Sale") }, errors: [404] }),
+  },
   "/transactions": {
-    get: op({
+    get: operation({
       tag: "Transactions",
-      summary: "Журнал накладних",
-      description: "Пагінація по 20 записів, нові першими. Фільтри комбінуються.",
+      summary: "Журнал операцій",
       roles: ALL_ROLES,
       parameters: [
-        query("type", "Тип операції", ref("TransactionType")),
         fromParam,
         toParam,
-        query("search", "Пошук за постачальником, клієнтом або причиною"),
-        query("product_id", "Лише накладні, що містять цей товар", uuid),
+        param("type", "Тип", ref("TransactionType")),
+        param("search", "Постачальник, причина або позиція"),
+        param("product_id", "Позиція", uuid),
+        param("user_id", "Працівник", uuid),
         pageParam,
       ],
-      ok: { description: "Сторінка накладних", content: json(ref("TransactionPage")) },
+      ok: { description: "Сторінка", schema: paged(ref("Transaction")) },
       errors: [400],
     }),
   },
   "/transactions/incoming": {
-    post: op({
+    post: operation({
       tag: "Transactions",
-      summary: "Прихід товару",
-      description:
-        "В одній транзакції БД: створює накладну, збільшує залишок на фактично прийняту кількість і перераховує рейтинг постачальника `SUM(quantity)/SUM(ordered_quantity)*100`. Якщо ціна не вказана — береться закупівельна ціна товару.",
+      summary: "Прихід від постачальника",
+      description: "Оновлює закупівельну ціну і рейтинг постачальника.",
       roles: ALL_ROLES,
-      body: { schema: ref("CreateIncomingBody") },
-      ok: { status: "201", description: "Накладну створено", content: json(ref("Transaction")) },
-    }),
-  },
-  "/transactions/outgoing": {
-    post: op({
-      tag: "Transactions",
-      summary: "Продаж товару",
-      description:
-        "Залишок зменшується умовним атомарним оновленням (`quantity >= потрібної кількості`). Якщо для будь-якого рядка залишку не вистачає — відкочується вся накладна (400). Після зменшення перевіряється поріг дефіциту й за потреби створюється сповіщення.",
-      roles: ALL_ROLES,
-      body: { schema: ref("CreateOutgoingBody") },
-      ok: { status: "201", description: "Накладну створено", content: json(ref("Transaction")) },
+      body: "CreateIncomingBody",
+      ok: { status: "201", description: "Документ", schema: ref("Transaction") },
     }),
   },
   "/transactions/write-off": {
-    post: op({
-      tag: "Transactions",
-      summary: "Списання товару",
-      description: "Та сама атомарна логіка, що й у продажу; причина списання обов'язкова.",
-      roles: ALL_ROLES,
-      body: { schema: ref("CreateWriteOffBody") },
-      ok: { status: "201", description: "Накладну створено", content: json(ref("Transaction")) },
-    }),
+    post: operation({ tag: "Transactions", summary: "Списання", roles: ALL_ROLES, body: "CreateWriteOffBody", ok: { status: "201", description: "Документ", schema: ref("Transaction") }, errors: [409] }),
   },
   "/transactions/{id}": {
-    get: op({
-      tag: "Transactions",
-      summary: "Накладна за ідентифікатором",
-      description: "Повна накладна з рядками й товарами. Для коригувань додатково повертає `inventory_check` (очікувано/фактично/різниця).",
-      roles: ALL_ROLES,
-      parameters: [idParam],
-      ok: { description: "Накладна", content: json(ref("Transaction")) },
-      errors: [404],
-    }),
+    get: operation({ tag: "Transactions", summary: "Документ", roles: ALL_ROLES, parameters: [idParam], ok: { description: "Документ", schema: ref("Transaction") }, errors: [404] }),
   },
   "/transactions/{id}/export": {
-    get: op({
-      tag: "Reports",
-      summary: "Експорт накладної (PDF / Excel)",
-      description: "Комірник може експортувати лише накладні, які оформив сам.",
+    get: operation({ tag: "Reports", summary: "Накладна або акт у PDF/Excel", description: "Бариста може завантажити лише власні документи.", roles: ALL_ROLES, parameters: [idParam, formatParam], ok: { description: "Файл", file: true }, errors: [400, 403, 404] }),
+  },
+  "/inventory/sessions": {
+    get: operation({ tag: "Inventory", summary: "Інвентаризації", roles: ALL_ROLES, parameters: [fromParam, toParam, pageParam], ok: { description: "Сторінка", schema: paged(ref("InventorySession")) } }),
+    post: operation({ tag: "Inventory", summary: "Провести інвентаризацію", roles: ALL_ROLES, body: "CreateInventoryBody", ok: { status: "201", description: "Акт", schema: ref("InventorySession") } }),
+  },
+  "/inventory/sessions/{id}": {
+    get: operation({ tag: "Inventory", summary: "Акт інвентаризації", roles: ALL_ROLES, parameters: [idParam], ok: { description: "Акт", schema: ref("InventorySession") }, errors: [404] }),
+  },
+  "/inventory/sessions/{id}/export": {
+    get: operation({ tag: "Reports", summary: "Акт інвентаризації у PDF/Excel", roles: ALL_ROLES, parameters: [idParam, formatParam], ok: { description: "Файл", file: true }, errors: [400, 404] }),
+  },
+  "/purchase-orders": {
+    get: operation({ tag: "PurchaseOrders", summary: "Замовлення", roles: ALL_ROLES, parameters: [param("status", "Статус", ref("OrderStatus")), pageParam], ok: { description: "Сторінка", schema: paged(ref("PurchaseOrder")) }, errors: [400] }),
+    post: operation({ tag: "PurchaseOrders", summary: "Створити замовлення вручну", roles: MANAGEMENT, body: "CreateOrderBody", ok: { status: "201", description: "Чернетка", schema: ref("PurchaseOrder") } }),
+  },
+  "/purchase-orders/suggestions": {
+    get: operation({ tag: "PurchaseOrders", summary: "Що дозамовити до норми запасу", roles: ALL_ROLES, ok: { description: "Групи по постачальниках", schema: arrayOf(ref("OrderSuggestion")) } }),
+  },
+  "/purchase-orders/generate": {
+    post: operation({ tag: "PurchaseOrders", summary: "Сформувати чернетки за нормою запасу", roles: MANAGEMENT, body: "GenerateOrdersBody", ok: { status: "201", description: "Чернетки", schema: arrayOf(ref("PurchaseOrder")) }, errors: [409] }),
+  },
+  "/purchase-orders/{id}": {
+    get: operation({ tag: "PurchaseOrders", summary: "Замовлення", roles: ALL_ROLES, parameters: [orderIdParam], ok: { description: "Замовлення", schema: ref("PurchaseOrder") }, errors: [404] }),
+    patch: operation({ tag: "PurchaseOrders", summary: "Змінити чернетку", roles: MANAGEMENT, parameters: [orderIdParam], body: "UpdateOrderBody", ok: { description: "Оновлено", schema: ref("PurchaseOrder") }, errors: [404, 409] }),
+  },
+  "/purchase-orders/{id}/send": {
+    post: operation({ tag: "PurchaseOrders", summary: "Позначити надісланим", roles: MANAGEMENT, parameters: [orderIdParam], ok: { description: "Надіслано", schema: ref("PurchaseOrder") }, errors: [404, 409] }),
+  },
+  "/purchase-orders/{id}/cancel": {
+    post: operation({ tag: "PurchaseOrders", summary: "Скасувати", roles: MANAGEMENT, parameters: [orderIdParam], ok: { description: "Скасовано", schema: ref("PurchaseOrder") }, errors: [404, 409] }),
+  },
+  "/purchase-orders/{id}/receive": {
+    post: operation({
+      tag: "PurchaseOrders",
+      summary: "Прийняти поставку",
+      description: "Створює прихід із замовленою і фактичною кількістю, закриває замовлення.",
       roles: ALL_ROLES,
-      parameters: [idParam, formatParam(["pdf", "excel"])],
-      ok: { description: "Файл накладної", content: { ...binary(PDF), ...binary(XLSX) } },
-      errors: [403, 404],
+      parameters: [orderIdParam],
+      body: "ReceiveOrderBody",
+      ok: { status: "201", description: "Документ приходу", schema: ref("Transaction") },
+      errors: [404, 409],
     }),
   },
-
-  "/inventory/products/{id}/expected": {
-    get: op({
-      tag: "Inventory",
-      summary: "Очікуваний залишок товару",
-      description: "Поточний `Product.quantity` — показується як очікуване значення перед введенням фактичного.",
-      roles: ALL_ROLES,
-      parameters: [idParam],
-      ok: {
-        description: "Очікуваний залишок",
-        content: json({ type: "object", properties: { product_id: uuid, sku: str, name: str, expected_qty: int } }),
-      },
-      errors: [404],
-    }),
+  "/purchase-orders/{id}/export": {
+    get: operation({ tag: "Reports", summary: "Замовлення у PDF/Excel", roles: ALL_ROLES, parameters: [orderIdParam, formatParam], ok: { description: "Файл", file: true }, errors: [400, 404] }),
   },
-  "/inventory/checks": {
-    get: op({
-      tag: "Inventory",
-      summary: "Історія інвентаризацій",
-      roles: ALL_ROLES,
-      parameters: [query("search", "Пошук за SKU або назвою товару"), fromParam, toParam, pageParam],
-      ok: { description: "Сторінка перевірок", content: json(ref("InventoryCheckPage")) },
-    }),
-    post: op({
-      tag: "Inventory",
-      summary: "Провести інвентаризацію товару",
-      description:
-        "Розраховує `difference = actual_qty − expected_qty`. Якщо різниця ≠ 0 — створює накладну типу ADJUSTMENT, встановлює залишок рівним `actual_qty` і лінкує її з перевіркою; якщо різниці немає — записується лише сама перевірка. Якщо залишок змінився під час перевірки — 409.",
-      roles: ALL_ROLES,
-      body: { schema: ref("CreateCheckBody") },
-      ok: { status: "201", description: "Перевірку проведено", content: json(ref("InventoryCheck")) },
-      errors: [409],
-    }),
-  },
-
   "/notifications": {
-    get: op({
+    get: operation({
       tag: "Notifications",
-      summary: "Сповіщення про дефіцит",
-      description:
-        "Сповіщення створюються автоматично після операцій, що зменшують залишок нижче порога, без дублювання, доки попереднє не прочитане (або товар не поповнено вище порога).",
+      summary: "Сповіщення",
       roles: ALL_ROLES,
-      parameters: [query("unread", "`true` — лише непрочитані", { type: "string", enum: ["true"] }), pageParam],
-      ok: { description: "Сторінка сповіщень із лічильником непрочитаних", content: json(ref("NotificationPage")) },
+      parameters: [param("unread", "Лише непрочитані", { type: "string", enum: ["true", "false"] }), pageParam],
+      ok: { description: "Сторінка", schema: paged(ref("Notification"), { unread_count: int }) },
     }),
   },
   "/notifications/read-all": {
-    patch: op({
-      tag: "Notifications",
-      summary: "Позначити всі прочитаними",
-      roles: ALL_ROLES,
-      ok: { description: "Кількість оновлених", content: json({ type: "object", properties: { updated: int } }) },
-    }),
+    patch: operation({ tag: "Notifications", summary: "Прочитати всі", roles: ALL_ROLES, ok: { description: "Кількість", schema: object({ updated: int }) } }),
   },
   "/notifications/{id}/read": {
-    patch: op({
-      tag: "Notifications",
-      summary: "Позначити сповіщення прочитаним",
+    patch: operation({ tag: "Notifications", summary: "Прочитати", roles: ALL_ROLES, parameters: [idParam], ok: { description: "Сповіщення", schema: ref("Notification") }, errors: [404] }),
+  },
+  "/analytics/stock-forecast": {
+    get: operation({
+      tag: "Analytics",
+      summary: "На скільки днів вистачить запасів",
       roles: ALL_ROLES,
-      parameters: [idParam],
-      ok: { description: "Оновлене сповіщення", content: json(ref("Notification")) },
-      errors: [404],
+      parameters: [param("days", "За скільки днів брати середню витрату", { type: "integer", default: 14 })],
+      ok: { description: "Прогноз по кожній позиції" },
     }),
   },
-
-  "/analytics/top-products": {
-    get: op({
-      tag: "Analytics",
-      summary: "Топ товарів за оборотом",
-      description: "Оборот = сума `quantity × price` по продажах за період.",
-      roles: MANAGERS,
-      parameters: [fromParam, toParam, query("limit", "Кількість позицій (1–100), за замовчуванням 10", { type: "integer", default: 10 })],
-      ok: {
-        description: "Товари за спаданням обороту",
-        content: json(arrayOf({ type: "object", properties: { id: uuid, sku: str, name: str, category: str, units_sold: int, revenue: num } })),
-      },
-    }),
-  },
-  "/analytics/stale-products": {
-    get: op({
-      tag: "Analytics",
-      summary: "Неліквід: товари без продажів",
-      roles: MANAGERS,
-      parameters: [query("days", "Скільки днів без продажу, за замовчуванням 30", { type: "integer", default: 30 })],
-      ok: {
-        description: "Активні товари без продажів за N днів",
-        content: json({
-          type: "object",
-          properties: {
-            days: int,
-            items: arrayOf({
-              type: "object",
-              properties: { id: uuid, sku: str, name: str, category: str, quantity: int, stock_value: num, last_sale_at: nullable(dateTime), days_without_sale: nullable(int) },
-            }),
-          },
-        }),
-      },
-    }),
+  "/analytics/summary": {
+    get: operation({ tag: "Analytics", summary: "Виручка, фудкост, закупівлі, втрати", roles: MANAGEMENT, parameters: [analyticsFromParam, toParam], ok: { description: "Показники" }, errors: [400] }),
   },
   "/analytics/sales-trend": {
-    get: op({
-      tag: "Analytics",
-      summary: "Динаміка продажів",
-      description: "За замовчуванням — останні 30 днів. Порожні періоди заповнюються нулями.",
-      roles: MANAGERS,
-      parameters: trendParams,
-      ok: { description: "Виручка по днях/тижнях", content: json(trendResponse("Виручка з продажів")) },
-      errors: [400],
-    }),
+    get: operation({ tag: "Analytics", summary: "Динаміка продажів", roles: MANAGEMENT, parameters: [analyticsFromParam, toParam, groupByParam], ok: { description: "Точки графіка" }, errors: [400] }),
   },
-  "/analytics/expenses-trend": {
-    get: op({
-      tag: "Analytics",
-      summary: "Динаміка витрат",
-      description: "Та сама структура, що й у продажів, але по закупівлях (приходах): `revenue` тут означає суму витрат.",
-      roles: MANAGERS,
-      parameters: trendParams,
-      ok: { description: "Витрати на закупівлю по днях/тижнях", content: json(trendResponse("Витрати на закупівлю")) },
-      errors: [400],
-    }),
+  "/analytics/purchases-trend": {
+    get: operation({ tag: "Analytics", summary: "Динаміка закупівель", roles: MANAGEMENT, parameters: [analyticsFromParam, toParam, groupByParam], ok: { description: "Точки графіка" }, errors: [400] }),
   },
-  "/analytics/margin": {
-    get: op({
-      tag: "Analytics",
-      summary: "Маржа по товарах і категоріях",
-      description: "Маржа = `selling_price − purchase_price`, націнка — у відсотках до закупівельної ціни.",
-      roles: MANAGERS,
-      ok: {
-        description: "Маржа по кожному активному товару та середня по категоріях",
-        content: json({
-          type: "object",
-          properties: {
-            products: arrayOf({
-              type: "object",
-              properties: { id: uuid, sku: str, name: str, category: str, purchase_price: num, selling_price: num, margin: num, margin_percent: num, quantity: int },
-            }),
-            categories: arrayOf({
-              type: "object",
-              properties: { category: str, products: int, avg_margin: num, avg_margin_percent: num },
-            }),
-          },
-        }),
-      },
-    }),
+  "/analytics/top-drinks": {
+    get: operation({ tag: "Analytics", summary: "Найприбутковіші напої", roles: MANAGEMENT, parameters: [analyticsFromParam, toParam, param("limit", "Скільки", { type: "integer", default: 10 })], ok: { description: "Рейтинг" }, errors: [400] }),
   },
-  "/analytics/financial-summary": {
-    get: op({
-      tag: "Analytics",
-      summary: "Фінансове зведення за період",
-      description: "`expenses` — витрачене на закупівлю (приходи), `revenue` — виручене з продажів.",
-      roles: MANAGERS,
-      parameters: [fromParam, toParam],
-      ok: { description: "Зведення", content: json({ type: "object", properties: { expenses: num, revenue: num } }) },
-    }),
+  "/analytics/stale-products": {
+    get: operation({ tag: "Analytics", summary: "Позиції без руху", roles: MANAGEMENT, parameters: [param("days", "Днів без витрати", { type: "integer", default: 30 })], ok: { description: "Список" } }),
+  },
+  "/analytics/losses": {
+    get: operation({ tag: "Analytics", summary: "Списання і нестачі", roles: MANAGEMENT, parameters: [analyticsFromParam, toParam], ok: { description: "За причинами й позиціями" }, errors: [400] }),
   },
   "/analytics/suppliers-rating": {
-    get: op({
-      tag: "Analytics",
-      summary: "Рейтинг постачальників",
-      description: "Від найкращого до найгіршого за кешованим `Supplier.rating`; постачальники без поставок — в кінці.",
-      roles: MANAGERS,
-      ok: {
-        description: "Постачальники з рейтингом і кількістю накладних",
-        content: json(arrayOf({ type: "object", properties: { id: uuid, name: str, contact_info: nullable(str), rating: nullable(num), deliveries: int } })),
-      },
-    }),
+    get: operation({ tag: "Analytics", summary: "Рейтинг постачальників", roles: MANAGEMENT, ok: { description: "Рейтинг" } }),
   },
-
   "/reports/deficit/export": {
-    get: op({
+    get: operation({ tag: "Reports", summary: "Позиції нижче норми", roles: MANAGEMENT, parameters: [formatParam], ok: { description: "Файл", file: true }, errors: [400] }),
+  },
+  "/reports/labels/export": {
+    get: operation({
       tag: "Reports",
-      summary: "Звіт «Дефіцитні товари»",
-      description: "Формується напряму з поточних залишків (`quantity <= min_threshold`), а не з історії сповіщень.",
-      roles: MANAGERS,
-      parameters: [formatParam(["pdf", "excel"])],
-      ok: { description: "Файл звіту", content: { ...binary(PDF), ...binary(XLSX) } },
+      summary: "Етикетки зі штрихкодом",
+      description: "Аркуш A4 по 24 етикетки: назва, артикул і EAN-13. Без product_ids - усі активні позиції зі штрихкодом EAN-13, інші пропускаються. Якщо в product_ids є позиція без EAN-13 - 400.",
+      roles: MANAGEMENT,
+      parameters: [param("product_ids", "UUID позицій через кому"), param("copies", "Копій кожної етикетки, 1-48", int)],
+      ok: { description: "PDF", file: true },
       errors: [400],
     }),
   },
-  "/reports/products/export": {
-    get: op({
-      tag: "Reports",
-      summary: "Звіт «Активні товари»",
-      roles: MANAGERS,
-      parameters: [formatParam(["pdf", "excel"])],
-      ok: { description: "Файл звіту", content: { ...binary(PDF), ...binary(XLSX) } },
-      errors: [400],
-    }),
+  "/reports/stock/export": {
+    get: operation({ tag: "Reports", summary: "Залишки складу", roles: MANAGEMENT, parameters: [formatParam], ok: { description: "Файл", file: true }, errors: [400] }),
   },
-  "/reports/turnover/export": {
-    get: op({
-      tag: "Reports",
-      summary: "Звіт товарообігу за період (Excel)",
-      description: "Три аркуші: зведення, товари, розбивка по днях. Без періоду — останні 30 днів.",
-      roles: MANAGERS,
-      parameters: [formatParam(["excel"], false), fromParam, toParam],
-      ok: { description: "Excel-файл", content: binary(XLSX) },
-      errors: [400],
-    }),
+  "/reports/sales/export": {
+    get: operation({ tag: "Reports", summary: "Продажі та фудкост", roles: MANAGEMENT, parameters: [fromParam, toParam, formatParam], ok: { description: "Файл", file: true }, errors: [400] }),
   },
   "/reports/personnel/export": {
-    get: op({
+    get: operation({
       tag: "Reports",
-      summary: "Звіт по персоналу (Excel)",
-      description: "Усі накладні обраного користувача за період.",
-      roles: ["ADMIN"],
-      parameters: [query("user_id", "Користувач, за яким формується звіт", uuid, true), formatParam(["excel"], false), fromParam, toParam],
-      ok: { description: "Excel-файл", content: binary(XLSX) },
+      summary: "Дії працівника",
+      roles: ADMIN_ONLY,
+      parameters: [{ ...param("user_id", "Працівник", uuid), required: true }, fromParam, toParam, formatParam],
+      ok: { description: "Файл", file: true },
       errors: [400, 404],
     }),
   },
@@ -765,19 +631,13 @@ const paths = {
 
 export const openApiSpec = {
   openapi: "3.0.3",
-  info: {
-    title: "Warehouse Management System API",
-    version: "1.0.0",
-    description,
-  },
+  info: { title: "Tiger Tea Inventory API", version: "2.0.0", description },
   servers: [{ url: "/", description: "Поточний сервер" }],
   tags,
   security: [{ bearerAuth: [] }],
   paths,
   components: {
-    securitySchemes: {
-      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT", description: "JWT з POST /auth/login" },
-    },
+    securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" } },
     schemas,
   },
 };
